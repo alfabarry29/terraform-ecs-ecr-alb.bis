@@ -1,6 +1,9 @@
-# fe/Dockerfile
-FROM httpd:2.4
+FROM httpd:2.4.63-alpine
 
-# Copy index.html and assets into Apache's web root
 COPY index.html /usr/local/apache2/htdocs/
 COPY assets/ /usr/local/apache2/htdocs/assets/
+
+EXPOSE 80
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget -q --spider http://localhost/ || exit 1
