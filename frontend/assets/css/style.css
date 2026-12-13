@@ -306,6 +306,7 @@ nav.navbar.bootsnav .navbar-toggle i{color: #ff545a;}
     text-transform: capitalize;
     font-weight: 500;
 }
+.welcome-hero-form-icon i {font-size: 20px;}
 .welcome-hero-form-icon {
     position: absolute;
     top: 20px;
@@ -369,8 +370,8 @@ nav.navbar.bootsnav .navbar-toggle i{color: #ff545a;}
 .single-list-topics-content h2>a { margin: 13px 0;}
 /*.single-list-topics-content:last-child{margin-right: 0;}*/
 
-.single-list-topics-icon [class^="flaticon-"]:before,.single-list-topics-icon [class*=" flaticon-"]:before,.single-list-topics-icon [class^="flaticon-"]:after,.single-list-topics-icon [class*=" flaticon-"]:after {font-size: 45px;color:#343a3f;}
-.single-list-topics-content:hover .single-list-topics-icon [class^="flaticon-"]:before,.single-list-topics-content:hover .single-list-topics-icon [class*=" flaticon-"]:before,.single-list-topics-content:hover .single-list-topics-icon [class^="flaticon-"]:after,.single-list-topics-content:hover .single-list-topics-icon [class*=" flaticon-"]:after {color:#fff;}
+.single-list-topics-icon i {font-size: 45px;color:#343a3f;}
+.single-list-topics-content:hover .single-list-topics-icon i {color:#fff;}
 
 .single-list-topics-content:hover h2>a,.single-list-topics-content:hover p{color: #fff!important;}
 .single-list-topics-content:hover{
@@ -414,8 +415,8 @@ nav.navbar.bootsnav .navbar-toggle i{color: #ff545a;}
 .single-how-works h2 a span {text-transform:  lowercase;}
 .single-how-works p {margin-bottom: 25px;text-transform: initial;}
 
-.single-how-works-icon [class^="flaticon-"]:before,.single-how-works-icon [class*=" flaticon-"]:before,.single-how-works-icon [class^="flaticon-"]:after,.single-how-works-icon [class*=" flaticon-"]:after {font-size: 35px;}
-.single-how-works:hover .single-how-works-icon [class^="flaticon-"]:before,.single-how-works:hover .single-how-works-icon [class*=" flaticon-"]:before,.single-how-works:hover .single-how-works-icon [class^="flaticon-"]:after,.single-how-works:hover .single-how-works-icon [class*=" flaticon-"]:after {color:#ff545a;}
+.single-how-works-icon i {font-size: 35px;vertical-align: middle;}
+.single-how-works:hover .single-how-works-icon i {color:#ff545a;}
 
 .welcome-hero-btn.how-work-btn {
     display: inline-block;
@@ -582,7 +583,7 @@ nav.navbar.bootsnav .navbar-toggle i{color: #ff545a;}
 /*-------------------------------------
         8. Reviews
 --------------------------------------*/
-.reviews{padding:117px 0 75px;}
+.reviews{padding:117px 0 75px;overflow-x:clip;}
 .reviews-content {margin-top:36px;}
 
 /*single-testimonial-box */
