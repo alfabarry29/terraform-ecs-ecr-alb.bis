@@ -25,9 +25,17 @@ resource "aws_ecr_repository" "app_repo" {
 }
 
 resource "null_resource" "frontend_image" {
-  # Use single-line bash command to avoid CRLF/heredoc issues
+  triggers = {
+    platform = local.docker_platform
+  }
+
   provisioner "local-exec" {
-    command = "bash -lc 'aws ecr get-login-password --region ${var.region} | docker login --username AWS --password-stdin ${aws_ecr_repository.app_repo.repository_url} && docker build -t frontend ./frontend && docker tag frontend:latest ${aws_ecr_repository.app_repo.repository_url}:${var.image_tag} && docker push ${aws_ecr_repository.app_repo.repository_url}:${var.image_tag}'"
+    command = "bash scripts/deploy.sh --push"
+    environment = {
+      FRONTEND_PLATFORM = self.triggers.platform
+      FRONTEND_REGION   = var.region
+      FRONTEND_IMAGE    = "${aws_ecr_repository.app_repo.repository_url}:${var.image_tag}"
+    }
   }
 
   depends_on = [aws_ecr_repository.app_repo]
@@ -233,6 +241,11 @@ resource "aws_ecs_task_definition" "app_task" {
   cpu                      = var.app_cpu
   memory                   = var.app_memory
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
+
+  runtime_platform {
+    cpu_architecture        = var.cpu_architecture
+    operating_system_family = "LINUX"
+  }
 
   # ensure the image is pushed and log group exists before registering the task definition
   depends_on = [

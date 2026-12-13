@@ -37,6 +37,18 @@ variable "app_sg_id" {
   default     = ""
 }
 
+variable "cpu_architecture" {
+  description = "Linux CPU architecture for both the Fargate task and its frontend image."
+  type        = string
+  default     = "X86_64"
+  nullable    = false
+
+  validation {
+    condition     = contains(["X86_64", "ARM64"], var.cpu_architecture)
+    error_message = "cpu_architecture must be X86_64 or ARM64."
+  }
+}
+
 variable "app_cpu" {
   description = "CPU units for the ECS task definition"
   type        = number
