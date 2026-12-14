@@ -1,5 +1,8 @@
 # Plan only. Fixture account and digest values are synthetic.
 mock_provider "aws" {
+  mock_data "aws_availability_zones" {
+    defaults = { zone_ids = ["use1-az1", "use1-az2", "use1-az3"] }
+  }
   override_during = plan
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
@@ -19,8 +22,9 @@ mock_provider "null" {}
 variables {
   region                 = "us-east-1"
   environment            = "mock"
-  vpc_id                 = "vpc-12345678"
-  public_subnets         = ["subnet-12345678", "subnet-87654321"]
+  network_mode           = "managed"
+  outbound_mode          = "endpoints"
+  managed_zone_ids       = ["use1-az1", "use1-az2"]
   app_secret_arn         = ""
   authorized_publication = null
   rollback_release       = null

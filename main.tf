@@ -29,20 +29,6 @@ resource "aws_ecr_repository" "app_repo" {
 }
 
 #---------------------------------------------
-# Data sources for networking defaults
-#---------------------------------------------
-data "aws_vpc" "default" {
-  default = true
-}
-
-data "aws_subnets" "public" {
-  filter {
-    name   = "vpc-id"
-    values = [local.effective_vpc_id]
-  }
-}
-
-#---------------------------------------------
 # 7. CloudWatch Log Group for ECS (create before task)
 #---------------------------------------------
 resource "aws_cloudwatch_log_group" "ecs_log_group" {
@@ -107,57 +93,6 @@ resource "aws_iam_role_policy_attachment" "ecs_task_secrets_attach" {
 }
 
 #---------------------------------------------
-# Security Groups for ALB and ECS tasks
-#---------------------------------------------
-resource "aws_security_group" "alb_sg" {
-  name        = "webapp-alb-sg-${local.env_suffix}"
-  description = "Security group for the application load balancer"
-  vpc_id      = local.effective_vpc_id
-  tags        = local.common_tags
-
-  ingress {
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "Allow HTTP from the internet"
-  }
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "Allow all outbound"
-  }
-}
-
-resource "aws_security_group" "app_task_sg" {
-  name        = "webapp-task-sg-${local.env_suffix}"
-  description = "SG for ECS tasks to allow egress to AWS endpoints; ALB allowed to connect on 80"
-  vpc_id      = local.effective_vpc_id
-  tags        = local.common_tags
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "Allow all outbound for ECR, Secrets Manager, AWS endpoints"
-  }
-}
-
-resource "aws_security_group_rule" "allow_alb_to_tasks" {
-  type                     = "ingress"
-  from_port                = 80
-  to_port                  = 80
-  protocol                 = "tcp"
-  security_group_id        = aws_security_group.app_task_sg.id
-  source_security_group_id = aws_security_group.alb_sg.id
-  description              = "Allow ALB to reach tasks on port 80"
-}
-
-#---------------------------------------------
 # 3. ECS Cluster
 #---------------------------------------------
 resource "aws_ecs_cluster" "app_cluster" {
@@ -176,6 +111,7 @@ resource "aws_ecs_cluster" "app_cluster" {
 #---------------------------------------------
 resource "aws_lb" "app_alb" {
   name               = "alb-${local.env_suffix}"
+  depends_on         = [aws_route.public, aws_route_table_association.public]
   internal           = false
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb_sg.id]
@@ -291,9 +227,9 @@ resource "aws_ecs_service" "app_service" {
   platform_version = "LATEST"
 
   network_configuration {
-    subnets          = local.effective_public_subnets
+    subnets          = local.effective_private_subnets
     security_groups  = [aws_security_group.app_task_sg.id]
-    assign_public_ip = true
+    assign_public_ip = false
   }
 
   load_balancer {
@@ -307,6 +243,19 @@ resource "aws_ecs_service" "app_service" {
 
   depends_on = [
     aws_lb_listener.app_listener,
+    aws_route_table_association.private,
+    data.aws_nat_gateway.existing,
+    aws_route.nat,
+    aws_vpc_endpoint.s3,
+    aws_vpc_endpoint.interface,
+    aws_vpc_security_group_ingress_rule.allow_alb_to_tasks,
+    aws_vpc_security_group_ingress_rule.http,
+    aws_vpc_security_group_egress_rule.backend,
+    aws_vpc_security_group_egress_rule.https,
+    aws_vpc_security_group_egress_rule.s3,
+    aws_vpc_security_group_ingress_rule.endpoint,
+    aws_iam_role_policy_attachment.ecs_task_execution_role_policy,
+    aws_iam_role_policy_attachment.ecs_task_secrets_attach,
     null_resource.verified_frontend
   ]
 
