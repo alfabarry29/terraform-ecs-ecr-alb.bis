@@ -1,0 +1,48 @@
+{
+  "profile": "direct-igw-public-nat-v1",
+  "reviewer": "synthetic-test-only",
+  "evidence_sha256": "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d",
+  "network": {
+    "account": "123456789012",
+    "region": "us-east-1",
+    "vpc": "vpc-12345678",
+    "igw": "igw-11111111",
+    "tables": {
+      "subnet-11111111": "rtb-11111111",
+      "subnet-22222222": "rtb-22222222",
+      "subnet-33333333": "rtb-33333333",
+      "subnet-44444444": "rtb-99999999"
+    },
+    "zones": {
+      "subnet-11111111": "use1-az1",
+      "subnet-22222222": "use1-az2",
+      "subnet-33333333": "use1-az1",
+      "subnet-44444444": "use1-az2"
+    },
+    "private_nat": {
+      "subnet-33333333": {
+        "id": "nat-11111111",
+        "subnet": "subnet-11111111"
+      },
+      "subnet-44444444": {
+        "id": "nat-11111111",
+        "subnet": "subnet-11111111"
+      }
+    },
+    "environment": "mock",
+    "public_subnets": [
+      "subnet-11111111",
+      "subnet-22222222"
+    ],
+    "private_subnets": [
+      "subnet-33333333",
+      "subnet-44444444"
+    ]
+  },
+  "schema_version": 1,
+  "purpose": "fixture",
+  "reviewed_at": "2026-12-14T11:00:00Z",
+  "expires_at": "2026-12-14T13:00:00Z",
+  "evidence_id": "fixture-review-001",
+  "topology_sha256": "a0d199a16983b4a0212d62299205ce11cfabff84f2e21d097dc942c12eb75be5"
+}

@@ -5,14 +5,8 @@
 region      = "us-east-1"
 environment = "dev"
 
-# Networking
-vpc_id         = "vpc-id"
-public_subnets = ["subnet-id1", "subnet-id2"]
-#private_subnets = ["subnet-ccc333", "subnet-ddd444"]
-
-# Security Groups
-alb_sg_id = "sg-id1"
-app_sg_id = "sg-id2"
+# Supply network_mode and outbound_mode explicitly with the corresponding
+# zone IDs (managed) or VPC and subnet IDs (existing) in a private var-file.
 
 # ECS Configuration
 app_cpu       = 256
@@ -21,4 +15,5 @@ desired_count = 1
 
 # Secret (use ARN of secret in AWS Secrets Manager)
 
-app_secret_arn = "arn:aws:secretsmanager:us-east-1:ACCOUNT-ID:secret:APP_SECRET-3vRpHC"
+# Set a complete ARN in a private override to enable injection.
+app_secret_arn = ""

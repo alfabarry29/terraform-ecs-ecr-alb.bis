@@ -3,7 +3,8 @@
 ##############################################
 
 variable "region" {
-  description = "AWS region to deploy resources"
+  description = "Commercial AWS deployment region listed in regions.tf"
+  nullable    = false
   type        = string
 }
 
@@ -11,30 +12,6 @@ variable "region" {
 variable "environment" {
   description = "Deployment environment name (e.g. dev, stage, prod)"
   type        = string
-}
-
-variable "vpc_id" {
-  description = "VPC ID for ECS and ALB resources. Leave empty to use the default VPC."
-  type        = string
-  default     = ""
-}
-
-variable "public_subnets" {
-  description = "List of public subnet IDs for ALB. Leave empty to use subnets from the selected VPC."
-  type        = list(string)
-  default     = []
-}
-
-variable "alb_sg_id" {
-  description = "Security group ID for ALB"
-  type        = string
-  default     = ""
-}
-
-variable "app_sg_id" {
-  description = "Security group ID for ECS tasks"
-  type        = string
-  default     = ""
 }
 
 variable "cpu_architecture" {
@@ -96,6 +73,17 @@ variable "app_secret_arn" {
   type        = string
   default     = ""
   sensitive   = true
+  nullable    = false
+
+  # This stack uses commercial AWS endpoints and IAM ARNs. Accept full
+  # Secrets Manager ARNs, not names, partial ARNs or JSON key selectors.
+  validation {
+    condition = var.app_secret_arn == "" || can(regex(
+      "^arn:aws:secretsmanager:(af|ap|ca|eu|il|me|mx|sa|us)-(central|north|northeast|northwest|south|southeast|southwest|east|west)-[1-9][0-9]*:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]{1,512}-[A-Za-z0-9]{6}$",
+      var.app_secret_arn
+    ))
+    error_message = "Supply an empty string or a full commercial Secrets Manager ARN with a 12-digit account, region and six-character secret suffix."
+  }
 }
 
 variable "desired_count" {

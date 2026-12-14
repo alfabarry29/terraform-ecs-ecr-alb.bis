@@ -1,13 +1,8 @@
 region      = "us-east-1"
 environment = "dev"
 
-# Networking
-vpc_id         = ""
-public_subnets = []
-
-# Security Groups
-alb_sg_id = ""
-app_sg_id = ""
+# Supply network_mode and outbound_mode explicitly with the corresponding
+# zone IDs (managed) or VPC and subnet IDs (existing) in a private var-file.
 
 # ECS Configuration
 app_cpu       = 256
