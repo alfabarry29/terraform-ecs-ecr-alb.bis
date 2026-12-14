@@ -1,0 +1,7 @@
+{
+  "arguments": {
+    "SOURCE_DATE_EPOCH": "0"
+  },
+  "include": "^frontend/(Dockerfile|index[.]html|[.]dockerignore|Dockerfile[.]dockerignore|assets/([A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*/)*[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*[.](?i:css|js|mjs|html|ico|svg|png|jpg|jpeg|webp|avif|gif|woff|woff2|ttf|otf|eot|json|txt|xml|webmanifest|mp4|webm|wasm))$",
+  "exclude": "(^|/)(node_modules|tmp|temp|private|credentials?|tokens?|auth|kubeconfig|secrets?|config[.]local|terraform[.]tfstate|docs?|readme|changelog|passwords?|id_rsa|service[_-]?account)([./_-]|$)|[.](tmp|bak|swp|tfplan|tfstate|key|pem|env|secret)[.]"
+}
