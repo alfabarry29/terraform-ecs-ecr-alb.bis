@@ -1,4 +1,3 @@
-// Ready-to-copy main.tf with fixes: ensure image pushed before task registration, tasks have egress and ALB ingress, log group exists before task, service waits for image, platform_version set, assign_public_ip=true
 ##############################################
 # ECS Fargate Service with ALB + ECR + Secrets
 # Project 3 — Tech Apricate Terraform Series
@@ -8,8 +7,13 @@
 # 1. ECR Repository
 #---------------------------------------------
 resource "aws_ecr_repository" "app_repo" {
-  name                 = "webapp-${local.env_suffix}"
-  image_tag_mutability = "MUTABLE"
+  name                 = local.repository_name
+  image_tag_mutability = "IMMUTABLE"
+  force_delete         = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
 
   image_scanning_configuration {
     scan_on_push = true
@@ -22,23 +26,6 @@ resource "aws_ecr_repository" "app_repo" {
   tags = merge(local.common_tags, {
     Name = "ecr-webapp-${local.env_suffix}"
   })
-}
-
-resource "null_resource" "frontend_image" {
-  triggers = {
-    platform = local.docker_platform
-  }
-
-  provisioner "local-exec" {
-    command = "bash scripts/deploy.sh --push"
-    environment = {
-      FRONTEND_PLATFORM = self.triggers.platform
-      FRONTEND_REGION   = var.region
-      FRONTEND_IMAGE    = "${aws_ecr_repository.app_repo.repository_url}:${var.image_tag}"
-    }
-  }
-
-  depends_on = [aws_ecr_repository.app_repo]
 }
 
 #---------------------------------------------
@@ -247,16 +234,16 @@ resource "aws_ecs_task_definition" "app_task" {
     operating_system_family = "LINUX"
   }
 
-  # ensure the image is pushed and log group exists before registering the task definition
+  # Never register an unchecked image.
   depends_on = [
-    null_resource.frontend_image,
+    null_resource.verified_frontend,
     aws_cloudwatch_log_group.ecs_log_group
   ]
 
   container_definitions = jsonencode([
     {
       name      = "webapp"
-      image     = "${aws_ecr_repository.app_repo.repository_url}:${var.image_tag}"
+      image     = local.verified_image
       essential = true
 
       portMappings = [
@@ -320,7 +307,7 @@ resource "aws_ecs_service" "app_service" {
 
   depends_on = [
     aws_lb_listener.app_listener,
-    null_resource.frontend_image
+    null_resource.verified_frontend
   ]
 
   tags = local.common_tags
