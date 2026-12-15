@@ -148,7 +148,7 @@ run "same_account_secret" {
     secret_key_arn = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
   }
   assert {
-    condition     = jsondecode(aws_iam_policy.ecs_task_secrets_policy[0].policy).Statement[0].Resource == "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
+    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
     error_message = "Same-account secret must be granted exactly."
   }
 }
@@ -206,7 +206,7 @@ run "same_account_regional_replica" {
     app_secret_arn = "arn:aws:secretsmanager:us-west-2:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = length(aws_iam_policy.ecs_task_secrets_policy) == 1
+    condition     = (module.iam.permissions_ready && local.has_secret_arn)
     error_message = "Same-account replica in another region must be allowed outside endpoint mode."
   }
 }
@@ -221,7 +221,7 @@ run "disabled_secret" {
     app_secret_arn = ""
   }
   assert {
-    condition     = length(aws_iam_policy.ecs_task_secrets_policy) == 0 && length(jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets) == 0
+    condition     = (module.iam.permissions_ready && !local.has_secret_arn) && length(jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets) == 0
     error_message = "Disabled secret mode must not grant or inject."
   }
 }

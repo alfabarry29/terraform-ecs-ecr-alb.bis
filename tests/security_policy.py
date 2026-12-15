@@ -86,10 +86,31 @@ def check(plan, private, secret=False, stage="test", kms=False, profile=None, mo
         if (plan["plan_format_version"] != "1.2" or "format_version" in plan
                 or not plan["provider_schemas"] or not isinstance(plan["resource_changes"], list)):
             raise Malformed("unsupported native test plan")
+        if "child_modules" in plan or "root_module" in plan:
+            raise Unsupported("mixed plan representations")
         inventory(plan["resource_changes"], private, secret, profile)
         transport_and_iam(plan["resource_changes"], stage, secret, kms, profile, mode)
     except (TypeError, KeyError, IndexError, AttributeError, ValueError) as error:
         raise Malformed("malformed test plan") from error
+
+
+# Native test_plan.resource_changes is flat at every module depth. Parse the
+# entire path (including quoted keys) without dropping any owner or index.
+_INDEX = r'(?:\[(?:[0-9]+|"(?:[^"\\]|\\.)*")\])?'
+_MODULE = re.compile(r'module\.[\w-]+' + _INDEX + r'\.')
+
+
+def validate_path(item):
+    address = item["address"]
+    rest = address
+    while match := _MODULE.match(rest):
+        rest = rest[match.end():]
+    owner = address[:len(address) - len(rest)].rstrip(".")
+    if item.get("module_address", owner) != owner:
+        raise Malformed("inconsistent module identity")
+    prefix = "data." if item["mode"] == "data" else ""
+    if not re.fullmatch(re.escape(prefix + item["type"]) + r'\.[\w-]+' + _INDEX, rest):
+        raise Malformed("invalid resource identity")
 
 
 def inventory(changes, private, secret, profile):
@@ -120,15 +141,18 @@ def inventory(changes, private, secret, profile):
         required.add("aws_vpc_endpoint.s3[0]")
     addresses = set()
     for item in changes:
+        validate_path(item)
+        if item["address"] in addresses:
+            raise Malformed("duplicate resource identity")
+        addresses.add(item["address"])
         if item["mode"] == "data":
             if not re.search(r'(^|\.)data\.', item["address"]):
                 raise Malformed("invalid data address")
             continue
         kind, addr, change = item["type"], item["address"], item["change"]
-        if (item["mode"] != "managed" or addr in addresses or change["actions"] != ["create"]
+        if (item["mode"] != "managed" or change["actions"] != ["create"]
                 or not re.search(r"(^|\.)" + re.escape(kind) + r"\.", addr)):
             raise Unsupported("unsupported resource change")
-        addresses.add(addr)
         fields, mask = change["after"], change["after_unknown"]
         if not isinstance(fields, dict) or not isinstance(mask, dict):
             raise Malformed("missing resource values")
@@ -170,7 +194,7 @@ def inventory(changes, private, secret, profile):
             if len(fields["load_balancer"]) != 1:
                 raise Violation("service load balancer association")
         elif kind == "aws_iam_role":
-            if addr != "aws_iam_role.ecs_task_execution_role":
+            if addr != "module.iam.aws_iam_role.ecs_task_execution_role":
                 raise Violation("unexpected role")
             for key in ("inline_policy", "managed_policy_arns"):
                 # A known non-empty collection is unauthorized whatever its
@@ -370,11 +394,11 @@ def check_dns(resources, masks, compare, cert):
 
 def check_iam(resources, masks, compare, require, stage, secret, kms):
     """S-02: every permission source is enumerated; each must equal the approved one."""
-    role = "aws_iam_role.ecs_task_execution_role"
-    attach = "aws_iam_role_policy_attachment.ecs_task_execution_role_policy"
-    grant = "aws_iam_role_policy_attachment.ecs_task_secrets_attach[0]"
-    execution = "aws_iam_policy.execution"
-    access = "aws_iam_policy.ecs_task_secrets_policy[0]"
+    role = "module.iam.aws_iam_role.ecs_task_execution_role"
+    attach = "module.iam.aws_iam_role_policy_attachment.ecs_task_execution_role_policy"
+    grant = "module.iam.aws_iam_role_policy_attachment.ecs_task_secrets_attach[0]"
+    execution = "module.iam.aws_iam_policy.execution"
+    access = "module.iam.aws_iam_policy.ecs_task_secrets_policy[0]"
     allowed = {role, attach, execution}
     if secret:
         allowed.update([access, grant])
@@ -383,8 +407,10 @@ def check_iam(resources, masks, compare, require, stage, secret, kms):
         require(resources[role].get(key) in (None, []), "role-embedded permissions")
     compare(role, "arn", IAM + "role/execution")
     compare(role, "name", "ecsTaskExecutionRole-" + stage)
+    compare(execution, "name_prefix", "webapp-execution-" + stage + "-")
     compare(execution, "arn", IAM + "policy/execution")
     if secret:
+        compare(access, "name", "ecsTaskSecretsPolicy-" + stage)
         compare(access, "arn", IAM + "policy/secret")
     compare(attach, "policy_arn", IAM + "policy/execution")
     compare(attach, "role", "ecsTaskExecutionRole-" + stage)
@@ -460,10 +486,10 @@ def fixture(folder, mode, secret=False, stage="test", arch="X86_64", kms=False, 
         header = re.sub(r'sha256 = "[0-9a-f]{64}"', f'sha256 = "{pin(record, path)}"', header)
         for name, value in (("alb_sg", ALB), ("app_task_sg", TASK)):
             header += f'\noverride_resource {{\n target=aws_security_group.{name}\n override_during=plan\n values={{id="{value}"}}\n}}\n'
-    overrides = {"aws_iam_policy.execution": IAM + "policy/execution",
-                 "aws_iam_role.ecs_task_execution_role": IAM + "role/execution"}
+    overrides = {"module.iam.aws_iam_policy.execution": IAM + "policy/execution",
+                 "module.iam.aws_iam_role.ecs_task_execution_role": IAM + "role/execution"}
     if secret:
-        overrides["aws_iam_policy.ecs_task_secrets_policy[0]"] = IAM + "policy/secret"
+        overrides["module.iam.aws_iam_policy.ecs_task_secrets_policy[0]"] = IAM + "policy/secret"
     if mode == "existing":
         overrides["aws_lb_target_group.app_tg"] = TG
     for address, arn in overrides.items():

@@ -248,7 +248,7 @@ run "secret_free" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = length(aws_iam_policy.ecs_task_secrets_policy) == 0 && length(aws_vpc_endpoint.interface) == 3
+    condition     = (module.iam.permissions_ready && !local.has_secret_arn) && length(aws_vpc_endpoint.interface) == 3
     error_message = "Check secret_free."
   }
 }
@@ -292,6 +292,14 @@ run "no_task_role" {
   }
 }
 
+# Verify the root binding at plan time. The original policy assertions live
+# in modules/iam/tests/permissions.tftest.hcl alongside the private resources.
+override_resource {
+  target          = module.iam.aws_iam_role.ecs_task_execution_role
+  override_during = plan
+  values          = { arn = "arn:aws:iam::123456789012:role/ecsTaskExecutionRole-prod" }
+}
+
 run "trust" {
   command = plan
   variables {
@@ -300,7 +308,7 @@ run "trust" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = jsondecode(aws_iam_role.ecs_task_execution_role.assume_role_policy).Statement[0].Condition.StringEquals["aws:SourceAccount"] == "123456789012"
+    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check trust."
   }
 }
@@ -313,7 +321,7 @@ run "limited" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = length(jsondecode(aws_iam_policy.execution.policy).Statement) == 3 && local.execution_access.Statement[1].Resource == "arn:aws:ecr:us-east-1:123456789012:repository/webapp-prod"
+    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check limited."
   }
 }
@@ -326,7 +334,7 @@ run "logs" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = endswith(local.execution_access.Statement[2].Resource, "/ecs/webapp-prod:log-stream:ecs/webapp/*")
+    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check logs."
   }
 }
@@ -339,7 +347,7 @@ run "token" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = local.execution_access.Statement[0].Resource == "*" && local.execution_access.Statement[0].Action[0] == "ecr:GetAuthorizationToken"
+    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check token."
   }
 }
@@ -432,7 +440,7 @@ run "required" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = length(aws_iam_policy.ecs_task_secrets_policy) == 1
+    condition     = (module.iam.permissions_ready && local.has_secret_arn)
     error_message = "Check required."
   }
 }
@@ -488,7 +496,7 @@ run "narrow_secret" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = jsondecode(aws_iam_policy.ecs_task_secrets_policy[0].policy).Statement[0].Resource == var.app_secret_arn
+    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
     error_message = "Check narrow_secret."
   }
 }
@@ -502,7 +510,7 @@ run "default_key" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = length(local.secret_access.Statement) == 1
+    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
     error_message = "Check default_key."
   }
 }
@@ -514,7 +522,7 @@ run "decrypt" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = local.secret_access.Statement[1].Resource == var.secret_key_arn && local.secret_access.Statement[1].Action[0] == "kms:Decrypt"
+    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
     error_message = "Check decrypt."
   }
 }

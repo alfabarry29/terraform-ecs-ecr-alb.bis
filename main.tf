@@ -38,34 +38,6 @@ resource "aws_cloudwatch_log_group" "ecs_log_group" {
 }
 
 #---------------------------------------------
-# 2. IAM Role for ECS Task Execution
-#---------------------------------------------
-resource "aws_iam_role" "ecs_task_execution_role" {
-  name               = "ecsTaskExecutionRole-${local.env_suffix}"
-  assume_role_policy = jsonencode(local.execution_trust)
-  tags               = local.common_tags
-}
-
-resource "aws_iam_role_policy_attachment" "ecs_task_execution_role_policy" {
-  role       = aws_iam_role.ecs_task_execution_role.name
-  policy_arn = aws_iam_policy.execution.arn
-}
-
-resource "aws_iam_policy" "ecs_task_secrets_policy" {
-  count = local.has_secret_arn ? 1 : 0
-
-  name   = "ecsTaskSecretsPolicy-${local.env_suffix}"
-  policy = jsonencode(local.secret_access)
-}
-
-resource "aws_iam_role_policy_attachment" "ecs_task_secrets_attach" {
-  count = local.has_secret_arn ? 1 : 0
-
-  role       = aws_iam_role.ecs_task_execution_role.name
-  policy_arn = aws_iam_policy.ecs_task_secrets_policy[0].arn
-}
-
-#---------------------------------------------
 # 3. ECS Cluster
 #---------------------------------------------
 resource "aws_ecs_cluster" "app_cluster" {
@@ -151,7 +123,7 @@ resource "aws_ecs_task_definition" "app_task" {
   requires_compatibilities = ["FARGATE"]
   cpu                      = var.app_cpu
   memory                   = var.app_memory
-  execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
+  execution_role_arn       = module.iam.execution_role_arn
 
   runtime_platform {
     cpu_architecture        = var.cpu_architecture
@@ -226,6 +198,14 @@ resource "aws_ecs_service" "app_service" {
     container_port   = 80
   }
 
+  # The module output waits for both attachment collections, including zero secrets.
+  lifecycle {
+    precondition {
+      condition     = module.iam.permissions_ready
+      error_message = "Execution permissions must match the selected secret configuration."
+    }
+  }
+
   deployment_minimum_healthy_percent = 50
   deployment_maximum_percent         = 200
 
@@ -244,8 +224,6 @@ resource "aws_ecs_service" "app_service" {
     aws_vpc_security_group_egress_rule.https,
     aws_vpc_security_group_egress_rule.s3,
     aws_vpc_security_group_ingress_rule.endpoint,
-    aws_iam_role_policy_attachment.ecs_task_execution_role_policy,
-    aws_iam_role_policy_attachment.ecs_task_secrets_attach,
     null_resource.verified_frontend
   ]
 

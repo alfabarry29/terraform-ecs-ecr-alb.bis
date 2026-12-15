@@ -24,7 +24,7 @@ output "service_name" {
 
 output "task_role_arn" {
   description = "Task Execution Role ARN"
-  value       = aws_iam_role.ecs_task_execution_role.arn
+  value       = module.iam.execution_role_arn
 }
 
 # Capture these fields before a rollout. They can be passed back as rollback_release.

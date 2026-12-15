@@ -10,7 +10,7 @@ from security_mutations import samples, rule
 def mutations(base):
     main = (base / "main.tf").read_text()
     tls = (base / "tls.tf").read_text()
-    iam = (base / "iam.tf").read_text()
+    iam = (base / "modules/iam/main.tf").read_text()
     yield "public_task", {"extra.tf": rule("ingress", 80)}, "permission inventory"
     yield "egress", {"extra.tf": rule(port=None)}, "permission inventory"
     yield "no_https", {"tls.tf": tls.replace("local.https ? 1 : 0", "0")}, "listener inventory"
@@ -40,14 +40,14 @@ resource "aws_lb_listener" "extra" {
                                 "eni_attachment": "unauthorized ENI resource"}[name]
     for name, text in [("wildcard_secret", iam.replace("Resource = var.app_secret_arn", 'Resource = "*"')),
                        ("wildcard_kms", iam.replace("Resource = var.secret_key_arn", 'Resource = "*"'))]:
-        yield name, {"iam.tf": text}, "aws_iam_policy.ecs_task_secrets_policy[0]"
+        yield name, {"modules/iam/main.tf": text}, "module.iam.aws_iam_policy.ecs_task_secrets_policy[0]"
     yield "admin", {"extra.tf": '''
 resource "aws_iam_role_policy_attachment" "extra" {
- role=aws_iam_role.ecs_task_execution_role.name
+ role="ecsTaskExecutionRole-${var.environment}"
  policy_arn="arn:aws:iam::aws:policy/AdministratorAccess"
 }
 '''}, "IAM inventory"
-    yield "trust", {"iam.tf": iam.replace("ecs-tasks.amazonaws.com", "ec2.amazonaws.com")}, "aws_iam_role.ecs_task_execution_role"
+    yield "trust", {"modules/iam/main.tf": iam.replace("ecs-tasks.amazonaws.com", "ec2.amazonaws.com")}, "module.iam.aws_iam_role.ecs_task_execution_role"
     yield "plaintext", {"main.tf": main.replace('name  = "ENV"', 'name  = "APP_SECRET"')}, "environment"
     yield "deletion", {"main.tf": main.replace("enable_deletion_protection = local.protected_env",
                                               "enable_deletion_protection = false")}, "enable_deletion_protection"
