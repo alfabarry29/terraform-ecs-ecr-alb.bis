@@ -35,7 +35,7 @@ variables {
 run "no_secret" {
   command = plan
   assert {
-    condition     = (length(aws_vpc_endpoint.interface) == 3 && !contains(keys(aws_vpc_endpoint.interface), "secretsmanager") && length(aws_iam_policy.ecs_task_secrets_policy) == 0)
+    condition     = (length(aws_vpc_endpoint.interface) == 3 && !contains(keys(aws_vpc_endpoint.interface), "secretsmanager") && (module.iam.permissions_ready && !local.has_secret_arn))
     error_message = "Check no secret."
   }
 }
@@ -160,7 +160,7 @@ run "regional" {
   assert {
     condition = (length(aws_vpc_endpoint.interface) == 4 &&
       aws_vpc_endpoint.interface["secretsmanager"].service_name == "com.amazonaws.us-east-1.secretsmanager" &&
-    length(aws_iam_policy.ecs_task_secrets_policy) == 1)
+    (module.iam.permissions_ready && local.has_secret_arn))
     error_message = "Check regional."
   }
 }
@@ -173,7 +173,7 @@ run "replica" {
   assert {
     condition = (length(aws_vpc_endpoint.interface) == 4 &&
       aws_vpc_endpoint.interface["secretsmanager"].service_name == "com.amazonaws.us-east-1.secretsmanager" &&
-    length(aws_iam_policy.ecs_task_secrets_policy) == 1)
+    (module.iam.permissions_ready && local.has_secret_arn))
     error_message = "Check replica."
   }
 }
@@ -185,7 +185,7 @@ run "single_nat_remote" {
     app_secret_arn = "arn:aws:secretsmanager:us-west-2:123456789012:secret:team/app-abc123"
   }
   assert {
-    condition     = (length(aws_vpc_endpoint.interface) == 0 && length(aws_iam_policy.ecs_task_secrets_policy) == 1)
+    condition     = (length(aws_vpc_endpoint.interface) == 0 && (module.iam.permissions_ready && local.has_secret_arn))
     error_message = "Check single nat remote."
   }
 }
@@ -197,7 +197,7 @@ run "nat_per_az_remote" {
     app_secret_arn = "arn:aws:secretsmanager:us-west-2:123456789012:secret:team/app-abc123"
   }
   assert {
-    condition     = (length(aws_vpc_endpoint.interface) == 0 && length(aws_iam_policy.ecs_task_secrets_policy) == 1)
+    condition     = (length(aws_vpc_endpoint.interface) == 0 && (module.iam.permissions_ready && local.has_secret_arn))
     error_message = "Check nat per az remote."
   }
 }

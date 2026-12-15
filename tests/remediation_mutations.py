@@ -19,14 +19,17 @@ NEW = "NEW"  # activation target: the address exists only in the mutant
 OTHER_TG = sp.TG.replace("/app/", "/other/")
 
 
-def iam_cases(main, iam):
+def iam_cases(iam):
     role = '  assume_role_policy'
 
     def embed(field):
-        return {"main.tf": main.replace(role, "  " + field + "\n" + role, 1)}
+        files = {"modules/iam/main.tf": iam.replace(role, "  " + field + "\n" + role, 1)}
+        if "terraform_data.security.id" in field:
+            files["modules/iam/unknown.tf"] = 'resource "terraform_data" "security" {}'
+        return files
     putimage = 'jsonencode({Version="2012-10-17",Statement=[{Effect="Allow",Action="ecr:PutImage",Resource="*"}]})'
     admin = 'jsonencode({Version="2012-10-17",Statement=[{Effect="Allow",Action="*",Resource="*"}]})'
-    r = "aws_iam_role.ecs_task_execution_role"
+    r = "module.iam.aws_iam_role.ecs_task_execution_role"
     yield ("S-02", "role_administrator_access", embed('managed_policy_arns=["arn:aws:iam::aws:policy/AdministratorAccess"]'),
            {}, ("Violation", "role-embedded permissions"), [(r, "managed_policy_arns")])
     yield ("S-02", "role_inline_put_image", embed(f'inline_policy {{\n name="x"\n policy={putimage}\n }}'),
@@ -38,24 +41,24 @@ def iam_cases(main, iam):
     yield ("S-02", "role_unknown_inline_policy", embed('inline_policy {\n name="x"\n policy=terraform_data.security.id\n }'),
            {}, ("Violation", "role-embedded permissions"), [(r, "inline_policy")])
     yield ("S-02", "inline_admin_resource", {"extra.tf": f'''resource "aws_iam_role_policy" "extra" {{
- role=aws_iam_role.ecs_task_execution_role.id
+ role="ecsTaskExecutionRole-${{var.environment}}"
  policy={admin}
 }}'''}, {}, ("Violation", "unapproved IAM attachment"), [("aws_iam_role_policy.extra", NEW)])
     secret = dict(secret=True, kms=True, stage="prod")
-    yield ("S-02", "secrets_wildcard", {"iam.tf": iam.replace("Resource = var.app_secret_arn", 'Resource = "*"')},
-           secret, ("Violation", "aws_iam_policy.ecs_task_secrets_policy[0]"),
-           [("aws_iam_policy.ecs_task_secrets_policy[0]", "policy")])
-    yield ("S-02", "kms_wildcard", {"iam.tf": iam.replace("Resource = var.secret_key_arn", 'Resource = "*"')},
-           secret, ("Violation", "aws_iam_policy.ecs_task_secrets_policy[0]"),
-           [("aws_iam_policy.ecs_task_secrets_policy[0]", "policy")])
+    yield ("S-02", "secrets_wildcard", {"modules/iam/main.tf": iam.replace("Resource = var.app_secret_arn", 'Resource = "*"')},
+           secret, ("Violation", "module.iam.aws_iam_policy.ecs_task_secrets_policy[0]"),
+           [("module.iam.aws_iam_policy.ecs_task_secrets_policy[0]", "policy")])
+    yield ("S-02", "kms_wildcard", {"modules/iam/main.tf": iam.replace("Resource = var.secret_key_arn", 'Resource = "*"')},
+           secret, ("Violation", "module.iam.aws_iam_policy.ecs_task_secrets_policy[0]"),
+           [("module.iam.aws_iam_policy.ecs_task_secrets_policy[0]", "policy")])
     yield ("S-02", "iam_policy_attachment_resource", {"extra.tf": '''resource "aws_iam_policy_attachment" "extra" {
  name="mock"
- roles=[aws_iam_role.ecs_task_execution_role.name]
+ roles=["ecsTaskExecutionRole-${var.environment}"]
  policy_arn="arn:aws:iam::aws:policy/AdministratorAccess"
 }'''}, {}, ("Violation", "unapproved IAM attachment"), [("aws_iam_policy_attachment.extra", NEW)])
-    yield ("S-02", "trust_principal", {"iam.tf": iam.replace('{ Service = "ecs-tasks.amazonaws.com" }',
+    yield ("S-02", "trust_principal", {"modules/iam/main.tf": iam.replace('{ Service = "ecs-tasks.amazonaws.com" }',
                                                              '{ Service = ["ecs-tasks.amazonaws.com", "ec2.amazonaws.com"] }')},
-           {}, ("Violation", "aws_iam_role.ecs_task_execution_role"), [(r, "assume_role_policy")])
+           {}, ("Violation", "module.iam.aws_iam_role.ecs_task_execution_role"), [(r, "assume_role_policy")])
     prod_only = f'''dynamic "inline_policy" {{
  for_each = var.environment == "prod" ? [1] : []
  content {{
@@ -71,7 +74,7 @@ def iam_cases(main, iam):
 }}'''}, {}, ("Violation", "IAM inventory"), [("aws_iam_policy.extra", NEW)])
     yield ("S-02", "conditional_attachment", {"extra.tf": '''resource "aws_iam_role_policy_attachment" "extra" {
  count=var.environment=="prod" ? 1 : 0
- role=aws_iam_role.ecs_task_execution_role.name
+ role="ecsTaskExecutionRole-${var.environment}"
  policy_arn="arn:aws:iam::aws:policy/AdministratorAccess"
 }'''}, dict(stage="prod"), ("Violation", "IAM inventory"), [("aws_iam_role_policy_attachment.extra[0]", NEW)])
     yield ("S-02", "nested_module_grant", {"modules/review_context/grant.tf": '''resource "aws_iam_role_policy" "nested" {
@@ -82,8 +85,8 @@ def iam_cases(main, iam):
     yield ("S-02", "unmodelled_iam_type", {"extra.tf": '''resource "aws_iam_service_linked_role" "extra" {
  aws_service_name="ecs.amazonaws.com"
 }'''}, {}, ("Unsupported", "unsupported IAM representation"), [("aws_iam_service_linked_role.extra", NEW)])
-    yield ("S-02", "extra_role", {"extra.tf": 'resource "aws_iam_role" "extra" { assume_role_policy=jsonencode(local.execution_trust) }'},
-           {}, ("Violation", "unexpected role"), [("aws_iam_role.extra", NEW)])
+    yield ("S-02", "extra_role", {"modules/iam/extra.tf": 'resource "aws_iam_role" "extra" { assume_role_policy=jsonencode(local.execution_trust) }'},
+           {}, ("Violation", "unexpected role"), [("module.iam.aws_iam_role.extra", NEW)])
 
 
 def routing_cases(main):
@@ -247,7 +250,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         base, env = sp.sandbox(root)
-        text = {n: (base / n).read_text() for n in ("main.tf", "iam.tf", "tls.tf", "security.tf")}
+        text = {n: (base / n).read_text() for n in ("main.tf", "modules/iam/main.tf", "tls.tf", "security.tf")}
 
         # S-03 graph assertions on the candidate plus per-configuration activation.
         dot = sp.execute(base, env, "graph")
@@ -281,7 +284,7 @@ def main():
                 failures.append(name)
 
         refs = {}
-        all_cases = [*iam_cases(text["main.tf"], text["iam.tf"]), *routing_cases(text["main.tf"]),
+        all_cases = [*iam_cases(text["modules/iam/main.tf"]), *routing_cases(text["main.tf"]),
                      *container_cases(text["main.tf"]), *https_cases(text["main.tf"], text["tls.tf"], text["security.tf"])]
         for finding, name, files, kw, (want, reason), targets in all_cases:
             if name == "https_forward_target":

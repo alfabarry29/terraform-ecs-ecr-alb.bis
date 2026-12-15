@@ -13,16 +13,16 @@ def check(plan):
 
 
 def cases():
-    role = "aws_iam_role.ecs_task_execution_role"
+    role = "module.iam.aws_iam_role.ecs_task_execution_role"
     task = "aws_ecs_task_definition.app_task"
     target = "aws_lb_target_group.app_tg"
     yield role, "after_unknown", "inline_policy", True, policy.Unknown
     yield role, "after_unknown", "managed_policy_arns", [True], policy.Unknown
     yield role, "after_unknown", "assume_role_policy", True, policy.Unknown
     yield role, "after", "name", "other-role", policy.Violation
-    yield "aws_iam_policy.execution", "after", "arn", policy.IAM + "policy/alternate", policy.Violation
-    yield "aws_iam_policy.execution", "after", "policy", "{", policy.Malformed
-    yield "aws_iam_policy.execution", "after_unknown", "policy", True, policy.Unknown
+    yield "module.iam.aws_iam_policy.execution", "after", "arn", policy.IAM + "policy/alternate", policy.Violation
+    yield "module.iam.aws_iam_policy.execution", "after", "policy", "{", policy.Malformed
+    yield "module.iam.aws_iam_policy.execution", "after_unknown", "policy", True, policy.Unknown
     yield task, "after_unknown", "container_definitions", True, policy.Unknown
     yield target, "after", "vpc_id", "vpc-87654321", policy.Violation
     yield target, "after_unknown", "arn", True, policy.Unknown
