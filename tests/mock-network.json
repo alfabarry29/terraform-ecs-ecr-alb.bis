@@ -29,7 +29,7 @@
         "subnet": "subnet-11111111"
       }
     },
-    "environment": "mock",
+    "environment": "test",
     "public_subnets": [
       "subnet-11111111",
       "subnet-22222222"
@@ -44,5 +44,5 @@
   "reviewed_at": "2026-12-14T11:00:00Z",
   "expires_at": "2026-12-14T13:00:00Z",
   "evidence_id": "fixture-review-001",
-  "topology_sha256": "a0d199a16983b4a0212d62299205ce11cfabff84f2e21d097dc942c12eb75be5"
+  "topology_sha256": "e4d5a8570efc79fdbde35b67362081b325c1b4e717133c2b18b8562ee96201a8"
 }

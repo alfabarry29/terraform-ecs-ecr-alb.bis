@@ -20,19 +20,19 @@ You need to run a containerized web application in production without managing E
 **How this project solves it?**
 
 1. **ECR repository:** Stores and versioned container images so deployments use tagged images.
-   
+
 2. **Local image push (or CI integration):** Ensures the image is available in ECR before registering the task.
 
 3. **ECS Fargate task + service:** Runs containers serverlessly (no host management) with specified CPU/memory and platform version.
-   
+
 4. **ALB + target group + listener:** Routes HTTP traffic to tasks, and health checks ensure only healthy tasks receive traffic.
-   
+
 5. **IAM execution role + Secrets Manager mapping:** Let tasks securely retrieve secrets (no plaintext creds in code).
-   
+
 6. **CloudWatch logs:** Centralize application logs for troubleshooting.
-   
+
 7. **Security groups + network config:** Ensures tasks have outbound access to AWS APIs/ECR and restricts inbound to the ALB.
-    
+
 8. **Terraform (IaC):** Makes this architecture reproducible, reviewable, and version controllable across dev/stage/prod.
 
 **Step-By-Step Implementation:**
@@ -68,11 +68,40 @@ cd terraform-ecs-ecr-alb
 
 **Note: Replace all placeholders in the Terraform script files.**
 
-terraform init
+### Deployment input selection
 
-terraform plan -var-file=dev.tfvars
+Choose one of `dev`, `test`, `staging` or `prod` explicitly. For local training
+use `-var-file=dev.tfvars -var environment=dev` with the private network inputs.
+The development file binds its settings to dev without selecting an environment.
 
-terraform apply -var-file=dev.tfvars -auto-approve
+[Terraform variable precedence](https://developer.hashicorp.com/terraform/language/values/variables)
+from lowest to highest is defaults, `TF_VAR_*`, `terraform.tfvars`,
+`terraform.tfvars.json`, automatic `*.auto.tfvars` and `*.auto.tfvars.json` in
+lexical order, then `-var` and `-var-file` in argument order. Later values win.
+Keep the tracked stub comment-only. This project rejects automatic assignments.
+
+CI must bind environment, AWS account, region, workspace and backend to a trusted
+deployment target, reject conflicting inputs and inspect effective values before
+approval. A later CLI assignment can override an environment variable. Staging
+and production require HTTPS, deletion protection and an explicit secret decision.
+Only same-account secret references are supported.
+
+### Local security qualification
+
+Use a backend-free copy with the locked providers installed. Run the mocked
+Terraform tests and the Python suites in `tests/`, including
+`remediation_policy.py`, `remediation_mutations.py` and `remediation_controls.py`.
+These use synthetic identifiers. The static Apache container allowlist checks
+structure and cannot detect every possible plaintext secret.
+
+### Future production cutover
+
+A dependency edge orders creation but cannot prove TLS readiness. For an existing
+HTTP deployment, separately review a transitional configuration that keeps HTTP
+forwarding until HTTPS is verified. Check DNS, SNI, hostname, certificate chain,
+TLS negotiation, target health, the home page and a static asset externally.
+Only then activate 301 and verify host, path and query preservation. Keep port 443
+and a valid certificate serving during rollback because browsers may cache 301s.
 
 **From the output, copy the ALB DNS Endpoint:**
 
@@ -99,9 +128,3 @@ On the AWS Management Console: Please verify that all the resources have been cr
 6.  ALB + Target Group + Listener
 
 7.  ECS Task + Service (Fargate)
-
-   To destroy all the resources: terraform destroy -var-file=dev.tfvars -auto-approve
-
-
-
-

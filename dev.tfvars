@@ -2,8 +2,13 @@
 # Dev Environment Variables
 ##############################################
 
-region      = "us-east-1"
-environment = "dev"
+# Development settings only. This file deliberately does not choose the
+# deployment environment: pass -var environment=dev (or TF_VAR_environment=dev).
+# input_profile binds these settings to dev, so selecting this file together
+# with any other environment is rejected instead of silently downgrading it.
+input_profile = "dev"
+
+region = "us-east-1"
 
 # Supply network_mode and outbound_mode explicitly with the corresponding
 # zone IDs (managed) or VPC and subnet IDs (existing) in a private var-file.
@@ -17,3 +22,6 @@ desired_count = 1
 
 # Set a complete ARN in a private override to enable injection.
 app_secret_arn = ""
+
+# Explicit HTTP training mode. Override for HTTPS.
+certificate = { mode = "disabled" }

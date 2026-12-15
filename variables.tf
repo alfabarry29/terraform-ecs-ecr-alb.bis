@@ -10,8 +10,12 @@ variable "region" {
 
 
 variable "environment" {
-  description = "Deployment environment name (e.g. dev, stage, prod)"
-  type        = string
+  nullable = false
+  validation {
+    condition     = contains(["dev", "test", "staging", "prod"], var.environment)
+    error_message = "Use dev, test, staging or prod."
+  }
+  type = string
 }
 
 variable "cpu_architecture" {

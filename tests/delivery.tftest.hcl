@@ -20,8 +20,9 @@ mock_provider "aws" {
 mock_provider "null" {}
 
 variables {
+  certificate            = { mode = "disabled" }
   region                 = "us-east-1"
-  environment            = "mock"
+  environment            = "test"
   network_mode           = "managed"
   outbound_mode          = "endpoints"
   managed_zone_ids       = ["use1-az1", "use1-az2"]

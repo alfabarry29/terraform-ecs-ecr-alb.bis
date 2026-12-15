@@ -113,3 +113,12 @@ resource "aws_vpc_security_group_egress_rule" "s3" {
   to_port           = 443
   prefix_list_id    = aws_vpc_endpoint.s3[0].prefix_list_id
 }
+
+resource "aws_vpc_security_group_ingress_rule" "https" {
+  count             = local.https ? 1 : 0
+  security_group_id = aws_security_group.alb_sg.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = "0.0.0.0/0"
+}
