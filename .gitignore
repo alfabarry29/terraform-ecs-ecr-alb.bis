@@ -25,3 +25,19 @@ __pycache__/
 
 # Docker logs
 *.log
+
+# Local security inputs and qualification artifacts
+*.pem
+*.key
+*.p12
+*.pfx
+*.evidence
+*.private.tfvars
+*.auto.tfvars*
+*.tfvars.json
+*.plan
+*.plan.json
+*.review.json
+*.tfvars
+!dev.tfvars
+!terraform.tfvars

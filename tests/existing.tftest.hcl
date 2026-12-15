@@ -5,6 +5,9 @@ override_module {
 }
 # Plan only. Fixture account and digest values are synthetic.
 mock_provider "aws" {
+  mock_data "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111" }
+  }
   mock_data "aws_route_tables" {
     defaults = { ids = [] }
   }
@@ -29,9 +32,10 @@ mock_provider "aws" {
 mock_provider "null" {}
 
 variables {
-  existing_network_review = { path = "tests/mock-network.json", sha256 = "1f1d2460f0c7ec145a9c790ae37b16a908954ef43f1965d9e1d368784613b9e9" }
+  certificate             = { mode = "disabled" }
+  existing_network_review = { path = "tests/mock-network.json", sha256 = "1b3543872556f315969c025ce09706a0867db2991c3adc2ab4a742b229560d7c" }
   region                  = "us-east-1"
-  environment             = "mock"
+  environment             = "test"
   network_mode            = "existing"
   outbound_mode           = "existing"
   vpc_id                  = "vpc-12345678"

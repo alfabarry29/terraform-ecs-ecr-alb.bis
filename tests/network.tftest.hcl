@@ -1,5 +1,8 @@
 # Plan only. Fixture account and digest values are synthetic.
 mock_provider "aws" {
+  mock_data "aws_acm_certificate" {
+    defaults = { arn = "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111" }
+  }
   mock_data "aws_availability_zones" {
     defaults = { zone_ids = ["use1-az1", "use1-az2", "use1-az3"] }
   }
@@ -20,8 +23,9 @@ mock_provider "aws" {
 mock_provider "null" {}
 
 variables {
+  certificate            = { mode = "disabled" }
   region                 = "us-east-1"
-  environment            = "mock"
+  environment            = "test"
   network_mode           = "managed"
   outbound_mode          = "endpoints"
   managed_zone_ids       = ["use1-az1", "use1-az2"]

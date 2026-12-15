@@ -42,47 +42,20 @@ resource "aws_cloudwatch_log_group" "ecs_log_group" {
 #---------------------------------------------
 resource "aws_iam_role" "ecs_task_execution_role" {
   name               = "ecsTaskExecutionRole-${local.env_suffix}"
-  assume_role_policy = data.aws_iam_policy_document.ecs_task_assume_role_policy.json
+  assume_role_policy = jsonencode(local.execution_trust)
   tags               = local.common_tags
 }
 
-data "aws_iam_policy_document" "ecs_task_assume_role_policy" {
-  statement {
-    effect = "Allow"
-
-    principals {
-      type        = "Service"
-      identifiers = ["ecs-tasks.amazonaws.com"]
-    }
-
-    actions = ["sts:AssumeRole"]
-  }
-}
-
-# Attach AWS managed policy for ECS Fargate tasks
 resource "aws_iam_role_policy_attachment" "ecs_task_execution_role_policy" {
   role       = aws_iam_role.ecs_task_execution_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
-}
-
-# Optional: Allow read access to Secrets Manager (execution role)
-data "aws_iam_policy_document" "ecs_task_secrets_policy_doc" {
-  count = local.has_secret_arn ? 1 : 0
-
-  statement {
-    sid     = "AllowReadSecrets"
-    actions = ["secretsmanager:GetSecretValue"]
-    resources = [
-      var.app_secret_arn
-    ]
-  }
+  policy_arn = aws_iam_policy.execution.arn
 }
 
 resource "aws_iam_policy" "ecs_task_secrets_policy" {
   count = local.has_secret_arn ? 1 : 0
 
   name   = "ecsTaskSecretsPolicy-${local.env_suffix}"
-  policy = data.aws_iam_policy_document.ecs_task_secrets_policy_doc[0].json
+  policy = jsonencode(local.secret_access)
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_task_secrets_attach" {
@@ -111,13 +84,13 @@ resource "aws_ecs_cluster" "app_cluster" {
 #---------------------------------------------
 resource "aws_lb" "app_alb" {
   name               = "alb-${local.env_suffix}"
-  depends_on         = [aws_route.public, aws_route_table_association.public]
+  depends_on         = [terraform_data.security, aws_route.public, aws_route_table_association.public]
   internal           = false
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb_sg.id]
   subnets            = local.effective_public_subnets
 
-  enable_deletion_protection = false
+  enable_deletion_protection = local.protected_env
 
   tags = merge(local.common_tags, {
     Name = "alb-${local.env_suffix}"
@@ -144,13 +117,28 @@ resource "aws_lb_target_group" "app_tg" {
 }
 
 resource "aws_lb_listener" "app_listener" {
+  # Activate the permanent redirect only after the HTTPS listener (which itself
+  # waits for certificate validation) and the 443 ingress rule. On rollback the
+  # same edge switches port 80 back to forward before HTTPS is removed.
+  depends_on        = [aws_lb_listener.https, aws_vpc_security_group_ingress_rule.https]
   load_balancer_arn = aws_lb.app_alb.arn
   port              = 80
   protocol          = "HTTP"
 
   default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.app_tg.arn
+    type             = local.https ? "redirect" : "forward"
+    target_group_arn = local.https ? null : aws_lb_target_group.app_tg.arn
+    dynamic "redirect" {
+      for_each = local.https ? [1] : []
+      content {
+        protocol    = "HTTPS"
+        port        = "443"
+        host        = "#{host}"
+        path        = "/#{path}"
+        query       = "#{query}"
+        status_code = "HTTP_301"
+      }
+    }
   }
 }
 
@@ -243,6 +231,8 @@ resource "aws_ecs_service" "app_service" {
 
   depends_on = [
     aws_lb_listener.app_listener,
+    aws_lb_listener.https,
+    aws_vpc_security_group_ingress_rule.https,
     aws_route_table_association.private,
     data.aws_nat_gateway.existing,
     aws_route.nat,

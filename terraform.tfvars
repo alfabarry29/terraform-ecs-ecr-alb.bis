@@ -1,13 +1,7 @@
-region      = "us-east-1"
-environment = "dev"
-
-# Supply network_mode and outbound_mode explicitly with the corresponding
-# zone IDs (managed) or VPC and subnet IDs (existing) in a private var-file.
-
-# ECS Configuration
-app_cpu       = 256
-app_memory    = 512
-desired_count = 1
-
-# Secret (use ARN of secret in AWS Secrets Manager)
-app_secret_arn = ""
+# Intentionally comment-only. Terraform loads this file automatically and its
+# values outrank TF_VAR_* environment variables, so it must never select an
+# environment, certificate, secret or protection setting. Any assignment here,
+# and any *.auto.tfvars or terraform.tfvars.json file, is rejected at plan.
+#
+# Local training: terraform plan -var environment=dev -var-file=dev.tfvars \
+#   -var-file=<private network inputs>.private.tfvars
