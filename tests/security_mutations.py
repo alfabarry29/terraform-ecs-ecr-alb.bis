@@ -22,10 +22,10 @@ def rule(direction="egress", port=22, target='cidr_ipv4="0.0.0.0/0"',
 
 
 def samples(base):
-    alb = "aws_security_group.alb_sg.id"
-    task = "aws_security_group.app_task_sg.id"
+    alb = "module.networking.alb_security_group_id"
+    task = "module.networking.task_security_group_id"
     main = (base / "main.tf").read_text()
-    security = (base / "network_security.tf").read_text()
+    security = (base / "modules/networking/network_security.tf").read_text()
     lb = re.search('(?ms)^resource "aws_lb" "app_alb".*?^}', main)[0]
     secondary = lb.replace('"app_alb"', '"secondary"').replace('alb-${local.env_suffix}', 'secondary-${local.env_suffix}')
     alias = secondary.replace('"aws_lb"', '"aws_alb"')
@@ -76,7 +76,8 @@ def samples(base):
 }''',
     }
     for name, body in additions.items():
-        yield name, {"separate.tf": body}
+        path = "separate.tf" if name in ("extra_alb","extra_lb","alias_secondary","prod_lb") else "modules/networking/separate.tf"
+        yield name, {path: body}
     for name, group, extra in [
         ("ecs_group", task, '"sg-77777777"'), ("alb_group", alb, '"sg-77777777"'),
         ("multiple", alb, '"sg-77777777","sg-88888888"'),
@@ -93,10 +94,10 @@ def samples(base):
                 text = text.replace(f"[{alb}]", f'[{alb},"sg-77777777"]')
             files[path.name] = text
         yield name, files
-    yield "source", {"network_security.tf": re.sub(
+    yield "source", {"modules/networking/network_security.tf": re.sub(
         r'(referenced_security_group_id\s*= )aws_security_group.alb_sg.id',
         r'\1aws_security_group.app_task_sg.id', security)}
-    yield "prefix", {"network_security.tf": security.replace(
+    yield "prefix", {"modules/networking/network_security.tf": security.replace(
         'aws_vpc_endpoint.s3[0].prefix_list_id', '"pl-11111111"')}
     start = 'resource "aws_security_group" "app_task_sg" {'
     for name, body in [
@@ -116,8 +117,8 @@ def samples(base):
  cidr_blocks=[terraform_data.future.output]
 }'''),
     ]:
-        yield name, {"network_security.tf": security.replace(start, start+"\n"+body),
-                     "separate.tf": future if name == "unknown_inline" else ""}
+        yield name, {"modules/networking/network_security.tf": security.replace(start, start+"\n"+body),
+                     "modules/networking/separate.tf": future if name == "unknown_inline" else ""}
     yield "nested_lb", {"modules/review_context/lb.tf": '''
 resource "aws_lb" "nested" {
  for_each = toset(["one","two"])

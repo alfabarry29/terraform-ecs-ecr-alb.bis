@@ -121,8 +121,8 @@ def routing_cases(main):
         [(s, "load_balancer")])
     yield ("S-04", "public_ip", {"main.tf": main.replace("assign_public_ip = false", "assign_public_ip = true")},
            {}, ("Violation", "public task placement"), [(s, "network_configuration")])
-    yield ("S-04", "public_subnets", {"main.tf": main.replace("subnets          = local.effective_private_subnets",
-                                                              "subnets          = local.effective_public_subnets")},
+    yield ("S-04", "public_subnets", {"main.tf": main.replace("subnets          = module.networking.private_subnets",
+                                                              "subnets          = module.networking.public_subnets")},
            {}, ("Violation", "task subnets"), [(s, "network_configuration")])
 
 
@@ -214,7 +214,7 @@ def reachable(dot, start):
 # expands count instances from these edges, so they cover all certificate modes.
 REQUIRED_EDGES = [
     ("aws_lb_listener.app_listener", "aws_lb_listener.https"),
-    ("aws_lb_listener.app_listener", "aws_vpc_security_group_ingress_rule.https"),
+    ("aws_lb_listener.app_listener", "module.networking.aws_vpc_security_group_ingress_rule.https"),
     ("aws_lb_listener.app_listener", "aws_acm_certificate_validation.app"),
     ("aws_lb_listener.https", "aws_acm_certificate_validation.app"),
     ("aws_lb_listener.https", "data.aws_acm_certificate.existing"),
@@ -223,7 +223,7 @@ REQUIRED_EDGES = [
     ("aws_acm_certificate.app", "terraform_data.security"),
     ("aws_ecs_service.app_service", "aws_lb_listener.app_listener"),
     ("aws_ecs_service.app_service", "aws_lb_listener.https"),
-    ("aws_ecs_service.app_service", "aws_vpc_security_group_ingress_rule.https"),
+    ("aws_ecs_service.app_service", "module.networking.aws_vpc_security_group_ingress_rule.https"),
     ("aws_ecs_service.app_service", "aws_lb_target_group.app_tg"),
 ]
 
@@ -233,9 +233,9 @@ def graph_violations(dot):
 
 
 def graph_cases(main):
-    dep = "depends_on        = [aws_lb_listener.https, aws_vpc_security_group_ingress_rule.https]"
-    yield "missing_https_listener_dependency", {"main.tf": main.replace(dep, "depends_on        = [aws_vpc_security_group_ingress_rule.https]")}
-    yield "missing_https_ingress_dependency", {"main.tf": main.replace(dep, "depends_on        = [aws_lb_listener.https]")}
+    dep = "depends_on        = [aws_lb_listener.https]"
+    yield "missing_https_listener_dependency", {"main.tf": main.replace(dep, "depends_on        = []")}
+    yield "missing_https_ingress_dependency", {"modules/networking/outputs.tf": (sp.ROOT/"modules/networking/outputs.tf").read_text().replace("depends_on = [aws_vpc_security_group_ingress_rule.https]", "depends_on = []")}
     yield "missing_certificate_validation_dependency", None  # built from tls.tf below
 
 
@@ -261,7 +261,7 @@ def main():
             folder = root / ("g_" + label)
             shutil.copytree(base, folder)
             p = view(plan(folder, env, "endpoints", dict(stage=stage, profile=profile)))
-            https = "aws_lb_listener.https[0]" in p and "aws_vpc_security_group_ingress_rule.https[0]" in p
+            https = "aws_lb_listener.https[0]" in p and "module.networking.aws_vpc_security_group_ingress_rule.https[0]" in p
             redirect = p["aws_lb_listener.app_listener"][0]["default_action"][0]["type"] == "redirect"
             want = profile != "disabled"
             ok = https == want and redirect == want

@@ -11,8 +11,8 @@ def mutations(base):
     main = (base / "main.tf").read_text()
     tls = (base / "tls.tf").read_text()
     iam = (base / "modules/iam/main.tf").read_text()
-    yield "public_task", {"extra.tf": rule("ingress", 80)}, "permission inventory"
-    yield "egress", {"extra.tf": rule(port=None)}, "permission inventory"
+    yield "public_task", {"modules/networking/extra.tf": rule("ingress", 80)}, "permission inventory"
+    yield "egress", {"modules/networking/extra.tf": rule(port=None)}, "permission inventory"
     yield "no_https", {"tls.tf": tls.replace("local.https ? 1 : 0", "0")}, "listener inventory"
     forward = main.replace('local.https ? "redirect" : "forward"', '"forward"').replace(
         "local.https ? null : aws_lb_target_group", "aws_lb_target_group").replace(
@@ -32,7 +32,7 @@ resource "aws_lb_listener" "extra" {
  }
 }
 '''
-    yield "extra_listener", {"extra.tf": listener + rule("ingress", 8080, group="alb_sg")}, "permission inventory"
+    yield "extra_listener", {"extra.tf": listener, "modules/networking/extra.tf": rule("ingress", 8080, group="alb_sg")}, "permission inventory"
     yield "backend", {"main.tf": main.replace("port        = 80", "port        = 8080")}, "port"
     for name, files in samples(base):
         if name in ("ecs_group", "extra_lb", "eni_attachment"):

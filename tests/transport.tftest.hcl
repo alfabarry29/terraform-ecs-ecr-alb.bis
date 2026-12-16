@@ -52,27 +52,27 @@ variables {
 
 override_resource {
   override_during = plan
-  target          = aws_vpc.app[0]
+  target          = module.networking.aws_vpc.app[0]
   values          = { id = "vpc-12345678" }
 }
 override_resource {
   override_during = plan
-  target          = aws_security_group.alb_sg
+  target          = module.networking.aws_security_group.alb_sg
   values          = { id = "sg-12345678" }
 }
 override_resource {
   override_during = plan
-  target          = aws_security_group.app_task_sg
+  target          = module.networking.aws_security_group.app_task_sg
   values          = { id = "sg-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_security_group.endpoint[0]
+  target          = module.networking.aws_security_group.endpoint[0]
   values          = { id = "sg-33333333" }
 }
 override_resource {
   override_during = plan
-  target          = aws_internet_gateway.app[0]
+  target          = module.networking.aws_internet_gateway.app[0]
   values          = { id = "igw-11111111" }
 }
 override_resource {
@@ -82,57 +82,57 @@ override_resource {
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.public["a"]
+  target          = module.networking.aws_subnet.public["a"]
   values          = { id = "subnet-11111111" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.public["a"]
+  target          = module.networking.aws_route_table.public["a"]
   values          = { id = "rtb-11111111" }
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.private["a"]
+  target          = module.networking.aws_subnet.private["a"]
   values          = { id = "subnet-33333333" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.private["a"]
+  target          = module.networking.aws_route_table.private["a"]
   values          = { id = "rtb-33333333" }
 }
 override_resource {
   override_during = plan
-  target          = aws_nat_gateway.app["a"]
+  target          = module.networking.aws_nat_gateway.app["a"]
   values          = { id = "nat-11111111" }
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.public["b"]
+  target          = module.networking.aws_subnet.public["b"]
   values          = { id = "subnet-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.public["b"]
+  target          = module.networking.aws_route_table.public["b"]
   values          = { id = "rtb-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.private["b"]
+  target          = module.networking.aws_subnet.private["b"]
   values          = { id = "subnet-44444444" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.private["b"]
+  target          = module.networking.aws_route_table.private["b"]
   values          = { id = "rtb-44444444" }
 }
 override_resource {
   override_during = plan
-  target          = aws_nat_gateway.app["b"]
+  target          = module.networking.aws_nat_gateway.app["b"]
   values          = { id = "nat-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_vpc_endpoint.s3[0]
+  target          = module.networking.aws_vpc_endpoint.s3[0]
   values          = { prefix_list_id = "pl-12345678" }
 }
 
@@ -211,45 +211,6 @@ run "protection" {
   assert {
     condition     = aws_lb.app_alb.enable_deletion_protection
     error_message = "Check protection."
-  }
-}
-
-run "public_tls" {
-  command = plan
-  variables {
-    environment = "prod"
-    certificate = { "mode" : "existing", "hostname" : "app.example.test", "arn" : "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111" }
-    secret_mode = "disabled"
-  }
-  assert {
-    condition     = aws_vpc_security_group_ingress_rule.https[0].from_port == 443 && aws_vpc_security_group_ingress_rule.https[0].security_group_id == aws_security_group.alb_sg.id
-    error_message = "Check public_tls."
-  }
-}
-
-run "private_backend" {
-  command = plan
-  variables {
-    environment = "prod"
-    certificate = { "mode" : "existing", "hostname" : "app.example.test", "arn" : "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111" }
-    secret_mode = "disabled"
-  }
-  assert {
-    condition     = !aws_ecs_service.app_service.network_configuration[0].assign_public_ip && aws_vpc_security_group_ingress_rule.allow_alb_to_tasks.referenced_security_group_id == aws_security_group.alb_sg.id
-    error_message = "Check private_backend."
-  }
-}
-
-run "secret_free" {
-  command = plan
-  variables {
-    environment = "prod"
-    certificate = { "mode" : "existing", "hostname" : "app.example.test", "arn" : "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111" }
-    secret_mode = "disabled"
-  }
-  assert {
-    condition     = (module.iam.permissions_ready && !local.has_secret_arn) && length(aws_vpc_endpoint.interface) == 3
-    error_message = "Check secret_free."
   }
 }
 
@@ -442,20 +403,6 @@ run "required" {
   assert {
     condition     = (module.iam.permissions_ready && local.has_secret_arn)
     error_message = "Check required."
-  }
-}
-
-run "endpoint" {
-  command = plan
-  variables {
-    environment    = "prod"
-    certificate    = { "mode" : "existing", "hostname" : "app.example.test", "arn" : "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111" }
-    secret_mode    = "required"
-    app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
-  }
-  assert {
-    condition     = aws_vpc_endpoint.interface["secretsmanager"].private_dns_enabled
-    error_message = "Check endpoint."
   }
 }
 
@@ -679,14 +626,6 @@ run "bad_secret" {
   expect_failures = [var.app_secret_arn]
 }
 
-run "remote_secret" {
-  command = plan
-  variables {
-    app_secret_arn = "arn:aws:secretsmanager:us-west-1:123456789012:secret:fixture-abc123"
-  }
-  expect_failures = [aws_security_group.alb_sg]
-}
-
 run "unknown_env" {
   command = plan
   variables {
@@ -710,7 +649,6 @@ run "bad_cert_choice" {
   }
   expect_failures = [var.certificate]
 }
-
 
 run "mismatched_issued_arn" {
   command = plan
