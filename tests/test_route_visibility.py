@@ -20,7 +20,7 @@ def visible(route):
 
 class RouteVisibility(unittest.TestCase):
     def test_hidden_routes(self):
-        source = (Path(__file__).resolve().parents[1] / "network_existing.tf").read_text()
+        source = (Path(__file__).resolve().parents[1] / "modules/networking/network_existing.tf").read_text()
         filters = re.findall(r'\["route\.([a-z-]+)", "([^"]+)"\]', source)
         default = {"destination-cidr-block": "0.0.0.0/0", "nat-gateway-id": "nat-11111111"}
         routes = [

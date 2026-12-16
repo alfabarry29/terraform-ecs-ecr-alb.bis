@@ -114,9 +114,9 @@ def validate_path(item):
 
 
 def inventory(changes, private, secret, profile):
-    groups = {"aws_security_group.alb_sg": ALB, "aws_security_group.app_task_sg": TASK}
+    groups = {"module.networking.aws_security_group.alb_sg": ALB, "module.networking.aws_security_group.app_task_sg": TASK}
     if private:
-        groups["aws_security_group.endpoint[0]"] = ENDPOINT
+        groups["module.networking.aws_security_group.endpoint[0]"] = ENDPOINT
     expected = [
         ("ingress", ALB, "tcp", 80, 80, "cidr_ipv4", INTERNET),
         ("egress", ALB, "tcp", 80, 80, TARGETS[2], TASK),
@@ -137,8 +137,8 @@ def inventory(changes, private, secret, profile):
     required = {"aws_lb.app_alb", "aws_ecs_service.app_service"}
     if private:
         services = ["logs", "ecr.api", "ecr.dkr"] + (["secretsmanager"] if secret else [])
-        required.update(f'aws_vpc_endpoint.interface["{s}"]' for s in services)
-        required.add("aws_vpc_endpoint.s3[0]")
+        required.update(f'module.networking.aws_vpc_endpoint.interface["{s}"]' for s in services)
+        required.add("module.networking.aws_vpc_endpoint.s3[0]")
     addresses = set()
     for item in changes:
         validate_path(item)
@@ -218,7 +218,7 @@ def inventory(changes, private, secret, profile):
             known("vpc_endpoint_type")
             if addr not in required:
                 raise Violation("unexpected endpoint")
-            if addr == "aws_vpc_endpoint.s3[0]":
+            if addr == "module.networking.aws_vpc_endpoint.s3[0]":
                 if fields["vpc_endpoint_type"] != "Gateway":
                     raise Violation("expected gateway")
             else:
@@ -485,7 +485,7 @@ def fixture(folder, mode, secret=False, stage="test", arch="X86_64", kms=False, 
         record["network"]["environment"] = stage
         header = re.sub(r'sha256 = "[0-9a-f]{64}"', f'sha256 = "{pin(record, path)}"', header)
         for name, value in (("alb_sg", ALB), ("app_task_sg", TASK)):
-            header += f'\noverride_resource {{\n target=aws_security_group.{name}\n override_during=plan\n values={{id="{value}"}}\n}}\n'
+            header += f'\noverride_resource {{\n target=module.networking.aws_security_group.{name}\n override_during=plan\n values={{id="{value}"}}\n}}\n'
     overrides = {"module.iam.aws_iam_policy.execution": IAM + "policy/execution",
                  "module.iam.aws_iam_role.ecs_task_execution_role": IAM + "role/execution"}
     if secret:
@@ -530,7 +530,7 @@ def execute(folder, env, *args):
     result = subprocess.run(["terraform", *args], cwd=folder, env=env,
                             capture_output=True, text=True, timeout=120)
     if result.returncode:
-        raise RuntimeError(f"Terraform {args[0]} failed independently of the policy check")
+        raise RuntimeError(f"Terraform {args[0]} failed independently of the policy check: "+(result.stderr or result.stdout)[-1500:])
     return result.stdout
 
 
@@ -604,6 +604,8 @@ def sandbox(root):
     for name in ("frontend", "scripts", "modules"):
         shutil.copytree(ROOT / name, base / name)
     shutil.copy2(ROOT / "tests/mock-network.json", base / "tests")
+    # Policy tests inspect the uninstrumented module.
+    (base / "modules/networking/test_views.tf").unlink(missing_ok=True)
     mirror = ROOT / ".terraform/providers"
     execute(base, env, "init", "-backend=false", "-input=false", "-lockfile=readonly",
             f"-plugin-dir={mirror}")
@@ -633,13 +635,13 @@ def main():
                 secret = stage in ("staging", "prod") and mode == "endpoints"
                 inspect(base, env, mode, secret, stage, profile=profile)
                 print("PASS profile", stage, profile, mode, secret)
-        source = (base / "network_security.tf").read_text()
+        source = (base / "modules/networking/network_security.tf").read_text()
         for name, modified in mutations(source):
             if modified == source:
                 raise RuntimeError(f"Mutation did not change source: {name}")
             copy = root / name
             shutil.copytree(base, copy)
-            (copy / "network_security.tf").write_text(modified)
+            (copy / "modules/networking/network_security.tf").write_text(modified)
             try:
                 inspect(copy, env, "single_nat" if name.startswith("nat_") else "endpoints")
             except Violation as error:

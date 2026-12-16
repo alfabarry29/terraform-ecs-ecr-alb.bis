@@ -4,7 +4,7 @@ data "aws_vpc" "existing" {
   id    = var.vpc_id
   lifecycle {
     postcondition {
-      condition     = self.owner_id == data.aws_caller_identity.current.account_id && !self.default && self.enable_dns_support && self.enable_dns_hostnames
+      condition     = self.owner_id == var.account_id && !self.default && self.enable_dns_support && self.enable_dns_hostnames
       error_message = "Existing mode needs an account-owned non-default VPC with DNS support and hostnames enabled."
     }
   }

@@ -52,27 +52,27 @@ variables {
 
 override_resource {
   override_during = plan
-  target          = aws_vpc.app[0]
+  target          = module.networking.aws_vpc.app[0]
   values          = { id = "vpc-12345678" }
 }
 override_resource {
   override_during = plan
-  target          = aws_security_group.alb_sg
+  target          = module.networking.aws_security_group.alb_sg
   values          = { id = "sg-12345678" }
 }
 override_resource {
   override_during = plan
-  target          = aws_security_group.app_task_sg
+  target          = module.networking.aws_security_group.app_task_sg
   values          = { id = "sg-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_security_group.endpoint[0]
+  target          = module.networking.aws_security_group.endpoint[0]
   values          = { id = "sg-33333333" }
 }
 override_resource {
   override_during = plan
-  target          = aws_internet_gateway.app[0]
+  target          = module.networking.aws_internet_gateway.app[0]
   values          = { id = "igw-11111111" }
 }
 override_resource {
@@ -82,57 +82,57 @@ override_resource {
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.public["a"]
+  target          = module.networking.aws_subnet.public["a"]
   values          = { id = "subnet-11111111" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.public["a"]
+  target          = module.networking.aws_route_table.public["a"]
   values          = { id = "rtb-11111111" }
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.private["a"]
+  target          = module.networking.aws_subnet.private["a"]
   values          = { id = "subnet-33333333" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.private["a"]
+  target          = module.networking.aws_route_table.private["a"]
   values          = { id = "rtb-33333333" }
 }
 override_resource {
   override_during = plan
-  target          = aws_nat_gateway.app["a"]
+  target          = module.networking.aws_nat_gateway.app["a"]
   values          = { id = "nat-11111111" }
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.public["b"]
+  target          = module.networking.aws_subnet.public["b"]
   values          = { id = "subnet-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.public["b"]
+  target          = module.networking.aws_route_table.public["b"]
   values          = { id = "rtb-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_subnet.private["b"]
+  target          = module.networking.aws_subnet.private["b"]
   values          = { id = "subnet-44444444" }
 }
 override_resource {
   override_during = plan
-  target          = aws_route_table.private["b"]
+  target          = module.networking.aws_route_table.private["b"]
   values          = { id = "rtb-44444444" }
 }
 override_resource {
   override_during = plan
-  target          = aws_nat_gateway.app["b"]
+  target          = module.networking.aws_nat_gateway.app["b"]
   values          = { id = "nat-22222222" }
 }
 override_resource {
   override_during = plan
-  target          = aws_vpc_endpoint.s3[0]
+  target          = module.networking.aws_vpc_endpoint.s3[0]
   values          = { prefix_list_id = "pl-12345678" }
 }
 

@@ -56,11 +56,11 @@ resource "aws_ecs_cluster" "app_cluster" {
 #---------------------------------------------
 resource "aws_lb" "app_alb" {
   name               = "alb-${local.env_suffix}"
-  depends_on         = [terraform_data.security, aws_route.public, aws_route_table_association.public]
+  depends_on         = [terraform_data.security]
   internal           = false
   load_balancer_type = "application"
-  security_groups    = [aws_security_group.alb_sg.id]
-  subnets            = local.effective_public_subnets
+  security_groups    = [module.networking.alb_security_group_id]
+  subnets            = module.networking.public_subnets
 
   enable_deletion_protection = local.protected_env
 
@@ -73,7 +73,7 @@ resource "aws_lb_target_group" "app_tg" {
   name        = "tg-${local.env_suffix}"
   port        = 80
   protocol    = "HTTP"
-  vpc_id      = local.effective_vpc_id
+  vpc_id      = module.networking.vpc_id
   target_type = "ip"
 
   health_check {
@@ -92,7 +92,7 @@ resource "aws_lb_listener" "app_listener" {
   # Activate the permanent redirect only after the HTTPS listener (which itself
   # waits for certificate validation) and the 443 ingress rule. On rollback the
   # same edge switches port 80 back to forward before HTTPS is removed.
-  depends_on        = [aws_lb_listener.https, aws_vpc_security_group_ingress_rule.https]
+  depends_on        = [aws_lb_listener.https]
   load_balancer_arn = aws_lb.app_alb.arn
   port              = 80
   protocol          = "HTTP"
@@ -187,8 +187,8 @@ resource "aws_ecs_service" "app_service" {
   platform_version = "LATEST"
 
   network_configuration {
-    subnets          = local.effective_private_subnets
-    security_groups  = [aws_security_group.app_task_sg.id]
+    subnets          = module.networking.private_subnets
+    security_groups  = [module.networking.task_security_group_id]
     assign_public_ip = false
   }
 
@@ -212,18 +212,6 @@ resource "aws_ecs_service" "app_service" {
   depends_on = [
     aws_lb_listener.app_listener,
     aws_lb_listener.https,
-    aws_vpc_security_group_ingress_rule.https,
-    aws_route_table_association.private,
-    data.aws_nat_gateway.existing,
-    aws_route.nat,
-    aws_vpc_endpoint.s3,
-    aws_vpc_endpoint.interface,
-    aws_vpc_security_group_ingress_rule.allow_alb_to_tasks,
-    aws_vpc_security_group_ingress_rule.http,
-    aws_vpc_security_group_egress_rule.backend,
-    aws_vpc_security_group_egress_rule.https,
-    aws_vpc_security_group_egress_rule.s3,
-    aws_vpc_security_group_ingress_rule.endpoint,
     null_resource.verified_frontend
   ]
 

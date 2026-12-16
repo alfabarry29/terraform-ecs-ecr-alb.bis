@@ -25,6 +25,47 @@ ATTACH = "aws_iam_role_policy_attachment.ecs_task_execution_role_policy"
 SECRET = "aws_iam_policy.ecs_task_secrets_policy"
 GRANT = "aws_iam_role_policy_attachment.ecs_task_secrets_attach"
 MOVES = {key: "module.iam." + key for key in (ROLE, POLICY, ATTACH, SECRET, GRANT)}
+NETWORK = (
+    "aws_vpc.app",
+    "aws_internet_gateway.app",
+    "aws_subnet.public",
+    "aws_route_table.public",
+    "aws_route_table_association.public",
+    "aws_subnet.private",
+    "aws_route_table.private",
+    "aws_route_table_association.private",
+    "aws_route.public",
+    "aws_eip.nat",
+    "aws_nat_gateway.app",
+    "aws_route.nat",
+    "aws_vpc_endpoint.interface",
+    "aws_vpc_endpoint.s3",
+    "aws_security_group.alb_sg",
+    "aws_security_group.app_task_sg",
+    "aws_security_group.endpoint",
+    "aws_vpc_security_group_ingress_rule.http",
+    "aws_vpc_security_group_egress_rule.backend",
+    "aws_vpc_security_group_ingress_rule.allow_alb_to_tasks",
+    "aws_vpc_security_group_ingress_rule.endpoint",
+    "aws_vpc_security_group_egress_rule.https",
+    "aws_vpc_security_group_egress_rule.s3",
+    "aws_vpc_security_group_ingress_rule.https",
+)
+NETWORK_DATA = (
+    "data.aws_availability_zones.regional",
+    "data.aws_internet_gateway.existing",
+    "data.aws_nat_gateway.existing",
+    "data.aws_route_table.effective",
+    "data.aws_route_tables.blackhole",
+    "data.aws_route_tables.edge",
+    "data.aws_route_tables.explicit",
+    "data.aws_route_tables.unsupported",
+    "data.aws_subnet.selected",
+    "data.aws_vpc.existing",
+)
+MOVES.update({key: "module.networking." + key for key in NETWORK})
+RENAMES = {**MOVES, **{key: "module.networking." + key for key in NETWORK_DATA}}
+
 # stage, secret decision, KMS, outbound, architecture, certificate
 CASES = [
     ("dev", "disabled", False, "single_nat", "X86_64", "disabled"),
@@ -81,29 +122,49 @@ def verify_addresses(before, after):
     require(len(before) == 45 and {MOVES.get(k, k) for k in before} == after, "address drift")
 
 
+def paths(nodes, edges):
+    deps = {node: set() for node in nodes}
+    for a, b in edges:
+        deps[a].add(b)
+    for node in TopologicalSorter(deps).static_order():
+        for parent in list(deps[node]):
+            deps[node].update(deps[parent])
+    return {(node, parent) for node in deps for parent in deps[node]}
+
+
 def migration(old, new, old_env, env):
     text = "\n".join(p.read_text() for p in new.rglob("*.tf"))
     pairs = re.findall(r'moved\s*\{\s*from\s*=\s*(\S+)\s+to\s*=\s*(\S+)\s*\}', text)
     verify_moves(pairs)
-    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == 5, "extra move")
+    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == 29, "extra move")
     tests = [
         rejected(lambda: verify_moves(pairs[:-1]), AssertionError, "missing or incorrect move"),
         rejected(lambda: verify_moves(pairs + pairs[:1]), AssertionError, "duplicate move destination"),
     ]
     original, edges = graph(sp.execute(old, old_env, "graph"))
     current, actual = graph(sp.execute(new, env, "graph"))
-    before = {x for x in original if not x.startswith("data.")}
-    after = {x for x in current if not x.startswith("data.")}
+    before = {x for x in original if not x.startswith("data.") and ".data." not in x}
+    after = {x for x in current if not x.startswith("data.") and ".data." not in x}
     verify_addresses(before, after)
     tests.append(rejected(lambda: verify_addresses(before, after - {"aws_lb.app_alb"}),
                           AssertionError, "address drift"))
-    require({MOVES.get(x, x) for x in original} == current, "data source drift")
-    require({(MOVES.get(a, a), MOVES.get(b, b)) for a, b in edges} == actual, "dependency drift")
+    require({RENAMES.get(x, x) for x in original} == current, "data source drift")
+    prior = {(RENAMES.get(a, a), RENAMES.get(b, b)) for a, b in paths(original, edges)}
+    approved = {(lb, "module.networking.aws_vpc_security_group_ingress_rule.https")
+                for lb in ("aws_lb.app_alb", "aws_lb_listener.https")}
+    require(paths(current, actual) == prior | approved and not prior & approved, "dependency drift")
+    for filename in ("network.tf", "network_existing.tf", "network_security.tf", "review.tf"):
+        expected = (old / filename).read_text()
+        if filename == "review.tf":
+            expected = expected.removeprefix((new / filename).read_text()).lstrip("\n")
+            expected = expected.replace("module.review_context.", "var.review_context.")
+        expected = expected.replace("data.aws_caller_identity.current.account_id", "var.account_id")
+        require(expected == (new / "modules/networking" / filename).read_text(), "network drift " + filename)
     for attachment, policy in ((ATTACH, POLICY), (GRANT, SECRET)):
         require((MOVES[attachment], MOVES[ROLE]) in actual and (MOVES[attachment], MOVES[policy]) in actual
                 and ("aws_ecs_service.app_service", MOVES[attachment]) in actual, "attachment readiness")
-    for name in ("delivery.tf", "locals.tf", "network.tf", "network_inputs.tf", "network_existing.tf",
-                 "network_security.tf", "review.tf", "tls.tf", "security.tf", ".terraform.lock.hcl",
+    for name in ("delivery.tf", "locals.tf", "network_inputs.tf",
+                 "tls.tf", "security.tf", ".terraform.lock.hcl",
                  "versions.tf", "providers.tf", "variables.tf", "scripts", "frontend", "modules/review_context"):
         path = old / name
         for f in path.rglob("*") if path.is_dir() else [path]:
@@ -123,7 +184,7 @@ def mock(folder, env, case, original):
         require('secret_mode="required"' in source, "inactive optional mode")
         source = source.replace('secret_mode="required"', 'secret_mode="optional"')
     if original:
-        source = source.replace("target=module.iam.", "target=")
+        source = re.sub(r"(\btarget\s*=\s*)module\.(?:iam|networking)\.", r"\1", source)
     test.write_text(source)
     plan = sp.decode(sp.execute(folder, env, "test", "-json", "-verbose", "-filter=tests/inventory.tftest.hcl"))
     if not original:
