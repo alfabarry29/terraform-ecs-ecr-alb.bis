@@ -22,12 +22,13 @@ def rule(direction="egress", port=22, target='cidr_ipv4="0.0.0.0/0"',
 
 
 def samples(base):
-    alb = "module.networking.alb_security_group_id"
+    alb = "var.alb_security_group_id"
     task = "module.networking.task_security_group_id"
     main = (base / "main.tf").read_text()
     security = (base / "modules/networking/network_security.tf").read_text()
-    lb = re.search('(?ms)^resource "aws_lb" "app_alb".*?^}', main)[0]
-    secondary = lb.replace('"app_alb"', '"secondary"').replace('alb-${local.env_suffix}', 'secondary-${local.env_suffix}')
+    edge = (base / "modules/edge/main.tf").read_text()
+    lb = re.search('(?ms)^resource "aws_lb" "app_alb".*?^}', edge)[0]
+    secondary = lb.replace('"app_alb"', '"secondary"').replace('alb-${var.name_suffix}', 'secondary-${var.name_suffix}')
     alias = secondary.replace('"aws_lb"', '"aws_alb"')
     prod = 'count=var.environment=="prod" ? 1 : 0'
     future = 'resource "terraform_data" "future" { input = "sg-77777777" }\n'
@@ -60,7 +61,7 @@ def samples(base):
         "unknown_modern": future + rule(target="cidr_ipv4=terraform_data.future.output"),
         "extra_lb": secondary,
         "alias_secondary": alias,
-        "prod_lb": secondary.replace("{", "{\n "+prod, 1),
+        "prod_lb": secondary.replace("{", "{\n "+prod.replace('var.environment=="prod"', "var.deletion_protection"), 1),
         "prod_ingress": rule("ingress", 80, condition=prod),
         "prod_unrestricted": rule(port=None, condition=prod),
         "dev_admin": rule("ingress", 3389, condition='count=var.environment=="dev" ? 1 : 0'),
@@ -76,23 +77,24 @@ def samples(base):
 }''',
     }
     for name, body in additions.items():
-        path = "separate.tf" if name in ("extra_alb","extra_lb","alias_secondary","prod_lb") else "modules/networking/separate.tf"
+        path = "modules/edge/separate.tf" if name in ("extra_alb","extra_lb","alias_secondary","prod_lb") else "modules/networking/separate.tf"
         yield name, {path: body}
     for name, group, extra in [
         ("ecs_group", task, '"sg-77777777"'), ("alb_group", alb, '"sg-77777777"'),
         ("multiple", alb, '"sg-77777777","sg-88888888"'),
         ("unknown_lb", alb, "terraform_data.future.output"),
     ]:
-        yield name, {"main.tf": main.replace(f"[{group}]", f"[{group},{extra}]"),
-                     "separate.tf": future if name == "unknown_lb" else ""}
+        path, source = ("main.tf", main) if group == task else ("modules/edge/main.tf", edge)
+        yield name, {path: source.replace(f"[{group}]", f"[{group},{extra}]"),
+                     "modules/edge/separate.tf": future if name == "unknown_lb" else ""}
     for name in ("alias_alb", "alias_only"):
         files = {}
-        for path in base.glob("*.tf"):
+        for path in (base / "modules/edge").glob("*.tf"):
             text = path.read_text().replace('aws_lb.app_alb', 'aws_alb.app_alb')
             text = text.replace('"aws_lb" "app_alb"', '"aws_alb" "app_alb"')
             if name == "alias_alb" and path.name == "main.tf":
                 text = text.replace(f"[{alb}]", f'[{alb},"sg-77777777"]')
-            files[path.name] = text
+            files[str(path.relative_to(base))] = text
         yield name, files
     yield "source", {"modules/networking/network_security.tf": re.sub(
         r'(referenced_security_group_id\s*= )aws_security_group.alb_sg.id',

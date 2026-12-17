@@ -126,9 +126,9 @@ def run_case(base, env, scenario):
     if errors or not plans:
         return ("rejected", errors)
     changes = {c["address"]: c["change"]["after"] for c in plans[0]["resource_changes"] if c["mode"] == "managed"}
-    lb = changes["aws_lb.app_alb"]
-    action = changes["aws_lb_listener.app_listener"]["default_action"][0]["type"]
-    https = "aws_lb_listener.https[0]" in changes
+    lb = changes["module.edge.aws_lb.app_alb"]
+    action = changes["module.edge.aws_lb_listener.app_listener"]["default_action"][0]["type"]
+    https = "module.edge.aws_lb_listener.https[0]" in changes
     if https != (action == "redirect"):
         raise RuntimeError("inconsistent listener projection " + name)
     return ("effective", lb["tags"]["Environment"], https, lb["enable_deletion_protection"])

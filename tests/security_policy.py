@@ -134,7 +134,7 @@ def inventory(changes, private, secret, profile):
         expected.append(("egress", TASK, "tcp", 443, 443, "cidr_ipv4", INTERNET))
 
     actual, seen = [], {}
-    required = {"aws_lb.app_alb", "aws_ecs_service.app_service"}
+    required = {"module.edge.aws_lb.app_alb", "aws_ecs_service.app_service"}
     if private:
         services = ["logs", "ecr.api", "ecr.dkr"] + (["secretsmanager"] if secret else [])
         required.update(f'module.networking.aws_vpc_endpoint.interface["{s}"]' for s in services)
@@ -181,7 +181,7 @@ def inventory(changes, private, secret, profile):
             known("security_groups")
             if fields["security_groups"] != [ALB]:
                 raise Violation("ALB groups")
-            if addr != "aws_lb.app_alb":
+            if addr != "module.edge.aws_lb.app_alb":
                 raise Violation("unapproved load balancer identity")
         elif kind == "aws_ecs_service":
             known("network_configuration")
@@ -300,7 +300,7 @@ def transport_and_iam(changes, stage, secret, kms, profile=None, mode=None):
             raise Malformed("missing " + field)
         require(resources[address][field] == expected, field)
 
-    lb, tg, service = "aws_lb.app_alb", "aws_lb_target_group.app_tg", "aws_ecs_service.app_service"
+    lb, tg, service = "module.edge.aws_lb.app_alb", "module.edge.aws_lb_target_group.app_tg", "aws_ecs_service.app_service"
     task = "aws_ecs_task_definition.app_task"
     compare(lb, "enable_deletion_protection", protected)
     # S-04: one approved ALB, target group, service and task definition, all bound together.
@@ -324,9 +324,9 @@ def transport_and_iam(changes, stage, secret, kms, profile=None, mode=None):
     compare(task, "arn", TASK_ARN)
     check_dns(resources, masks, compare, cert)
 
-    expected = {"aws_lb_listener.app_listener"}
+    expected = {"module.edge.aws_lb_listener.app_listener"}
     if secure:
-        expected.add("aws_lb_listener.https[0]")
+        expected.add("module.edge.aws_lb_listener.https[0]")
     require({a for a in resources if "aws_lb_listener." in a} == expected, "listener inventory")
     for address in expected:
         compare(address, "load_balancer_arn", LB)
@@ -491,7 +491,7 @@ def fixture(folder, mode, secret=False, stage="test", arch="X86_64", kms=False, 
     if secret:
         overrides["module.iam.aws_iam_policy.ecs_task_secrets_policy[0]"] = IAM + "policy/secret"
     if mode == "existing":
-        overrides["aws_lb_target_group.app_tg"] = TG
+        overrides["module.edge.aws_lb_target_group.app_tg"] = TG
     for address, arn in overrides.items():
         header += f'\noverride_resource {{\n target={address}\n override_during=plan\n values={{arn="{arn}"}}\n}}\n'
     cert = certificate_input(profile or default_profile(stage))
@@ -501,7 +501,7 @@ def fixture(folder, mode, secret=False, stage="test", arch="X86_64", kms=False, 
         start = mock.index('  mock_data "aws_route53_zone"')
         end = mock.index('  mock_data "aws_availability_zones"', start)
         header = header.replace('mock_provider "aws" {', 'mock_provider "aws" {\n' + mock[start:end], 1)
-    fixed = {"aws_lb.app_alb": {"arn": LB, "dns_name": DNS, "zone_id": "ZALB123"},
+    fixed = {"module.edge.aws_lb.app_alb": {"arn": LB, "dns_name": DNS, "zone_id": "ZALB123"},
              "aws_ecs_task_definition.app_task": {"arn": TASK_ARN}}
     if cert["mode"] == "managed":
         for domain in ("example.test", "api.example.test"):

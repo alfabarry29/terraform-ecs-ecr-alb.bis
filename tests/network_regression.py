@@ -27,6 +27,13 @@ os.chdir(work)
 net=P("modules/networking")
 fixtures=P("tests/network_cases")
 records=json.loads((fixtures/"cases.json").read_text())
+# Expose the actual resources only inside the disposable test copy.
+edge_views = P("modules/edge/test_views.tf")
+require(not edge_views.exists(), "edge test view conflict")
+addresses = ("aws_lb.app_alb", "aws_lb_target_group.app_tg",
+             "aws_lb_listener.https", "aws_lb_listener.app_listener")
+edge_views.write_text("".join('output "test_' + a.replace(".", "_") +
+                              '" {\n  value = ' + a + '\n}\n' for a in addresses))
 jobs=[]
 for filename,names,neg in records:
     f=P(filename)
@@ -44,6 +51,13 @@ for filename,names,neg in records:
             require(len(blocks)==len(by_name)==len(names),filename)
             f.write_text(header+"\n\n".join(by_name[n] for n in names)+"\n")
     raw=f.read_text()
+    for address in addresses:
+        raw = re.sub(r'(?<![\w.])' + re.escape(address) + r'\b',
+                     'module.edge.test_' + address.replace('.', '_'), raw)
+    require(not re.search(r'target\s*=\s*module.edge.test_', raw), 'invalid override')
+    if f.name == 'transport.tftest.hcl':
+        require('length(module.edge.test_aws_lb_listener_https) == 0' in raw, 'missing listener count')
+    f.write_text(raw)
     require(sorted(re.findall(r'(?m)^run "(\w+)"',raw))==sorted(names),filename)
     require(re.findall(r'(?m)^  command\s*=\s*(\w+)',raw)==['plan']*len(names),filename)
     require(all('mock_provider "'+x+'"' in raw for x in ('aws','null')),filename)
@@ -97,7 +111,8 @@ def matches(d,addr,msg):
     return False
 failures=[]
 try:
-    execute('python',[sys.executable,'-m','unittest','discover','-s','tests'])
+    unit = execute('python',[sys.executable,'-m','unittest','discover','-s','tests'])
+    require(re.search(r'Ran 15 tests? in ',unit.stdout) and re.search(r'(?m)^OK$',unit.stdout),'Python suite incomplete')
     require(shutil.which('terraform'),'Terraform unavailable on PATH')
     for label,cwd in [('root',work),('iam',work/'modules/iam')]:
 
@@ -127,6 +142,7 @@ try:
             print('Unqualified:',report,flush=True)
             if not runs: sys.exit('No completed runs. Inspect '+str(run/(f.name+'.log')))
     if not failures: print('179 root cases accepted under the isolated harness',flush=True)
+    edge_views.unlink()
     for suite in ['security_policy','security_mutations','transport_mutations','review_policy','remediation_controls','remediation_mutations','remediation_policy']:
         r=execute(suite,[sys.executable,'-u','tests/'+suite+'.py'],check=False)
         if r.returncode:

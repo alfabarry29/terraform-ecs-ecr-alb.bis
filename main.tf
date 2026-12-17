@@ -54,64 +54,18 @@ resource "aws_ecs_cluster" "app_cluster" {
 #---------------------------------------------
 # 4. ALB + Target Group + Listener
 #---------------------------------------------
-resource "aws_lb" "app_alb" {
-  name               = "alb-${local.env_suffix}"
-  depends_on         = [terraform_data.security]
-  internal           = false
-  load_balancer_type = "application"
-  security_groups    = [module.networking.alb_security_group_id]
-  subnets            = module.networking.public_subnets
-
-  enable_deletion_protection = local.protected_env
-
-  tags = merge(local.common_tags, {
-    Name = "alb-${local.env_suffix}"
-  })
-}
-
-resource "aws_lb_target_group" "app_tg" {
-  name        = "tg-${local.env_suffix}"
-  port        = 80
-  protocol    = "HTTP"
-  vpc_id      = module.networking.vpc_id
-  target_type = "ip"
-
-  health_check {
-    path                = "/"
-    healthy_threshold   = 3
-    unhealthy_threshold = 2
-    timeout             = 5
-    interval            = 30
-    matcher             = "200-399"
-  }
-
-  tags = local.common_tags
-}
-
-resource "aws_lb_listener" "app_listener" {
-  # Activate the permanent redirect only after the HTTPS listener (which itself
-  # waits for certificate validation) and the 443 ingress rule. On rollback the
-  # same edge switches port 80 back to forward before HTTPS is removed.
-  depends_on        = [aws_lb_listener.https]
-  load_balancer_arn = aws_lb.app_alb.arn
-  port              = 80
-  protocol          = "HTTP"
-
-  default_action {
-    type             = local.https ? "redirect" : "forward"
-    target_group_arn = local.https ? null : aws_lb_target_group.app_tg.arn
-    dynamic "redirect" {
-      for_each = local.https ? [1] : []
-      content {
-        protocol    = "HTTPS"
-        port        = "443"
-        host        = "#{host}"
-        path        = "/#{path}"
-        query       = "#{query}"
-        status_code = "HTTP_301"
-      }
-    }
-  }
+module "edge" {
+  source                = "./modules/edge"
+  name_suffix           = local.env_suffix
+  alb_security_group_id = module.networking.alb_security_group_id
+  public_subnet_ids     = module.networking.public_subnets
+  vpc_id                = module.networking.vpc_id
+  deletion_protection   = local.protected_env
+  https_enabled         = local.https
+  certificate_arn       = local.managed_cert ? aws_acm_certificate_validation.app[0].certificate_arn : local.cert.arn
+  tls_policy            = var.tls_policy
+  tags                  = local.common_tags
+  security_guard_id     = terraform_data.security.id
 }
 
 #---------------------------------------------
@@ -193,7 +147,7 @@ resource "aws_ecs_service" "app_service" {
   }
 
   load_balancer {
-    target_group_arn = aws_lb_target_group.app_tg.arn
+    target_group_arn = module.edge.target_group_arn
     container_name   = "webapp"
     container_port   = 80
   }
@@ -210,8 +164,7 @@ resource "aws_ecs_service" "app_service" {
   deployment_maximum_percent         = 200
 
   depends_on = [
-    aws_lb_listener.app_listener,
-    aws_lb_listener.https,
+    module.edge.listeners_ready,
     null_resource.verified_frontend
   ]
 
