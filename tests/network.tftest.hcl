@@ -61,7 +61,7 @@ override_resource {
 }
 override_resource {
   override_during = plan
-  target          = aws_lb_target_group.app_tg
+  target          = module.edge.aws_lb_target_group.app_tg
   values          = { id = "tg-1", arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/app/1234567890123456" }
 }
 override_resource {

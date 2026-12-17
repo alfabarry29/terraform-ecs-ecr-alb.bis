@@ -14,7 +14,7 @@ output "ecs_cluster_name" {
 
 output "alb_dns_name" {
   description = "ALB DNS name"
-  value       = aws_lb.app_alb.dns_name
+  value       = module.edge.dns_name
 }
 
 output "service_name" {

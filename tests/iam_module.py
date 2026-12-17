@@ -64,6 +64,8 @@ NETWORK_DATA = (
     "data.aws_vpc.existing",
 )
 MOVES.update({key: "module.networking." + key for key in NETWORK})
+EDGE = ('aws_lb.app_alb', 'aws_lb_target_group.app_tg', 'aws_lb_listener.app_listener', 'aws_lb_listener.https')
+MOVES.update({key: "module.edge." + key for key in EDGE})
 RENAMES = {**MOVES, **{key: "module.networking." + key for key in NETWORK_DATA}}
 
 # stage, secret decision, KMS, outbound, architecture, certificate
@@ -136,7 +138,7 @@ def migration(old, new, old_env, env):
     text = "\n".join(p.read_text() for p in new.rglob("*.tf"))
     pairs = re.findall(r'moved\s*\{\s*from\s*=\s*(\S+)\s+to\s*=\s*(\S+)\s*\}', text)
     verify_moves(pairs)
-    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == 29, "extra move")
+    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == len(MOVES) == 33, "extra move")
     tests = [
         rejected(lambda: verify_moves(pairs[:-1]), AssertionError, "missing or incorrect move"),
         rejected(lambda: verify_moves(pairs + pairs[:1]), AssertionError, "duplicate move destination"),
@@ -146,11 +148,11 @@ def migration(old, new, old_env, env):
     before = {x for x in original if not x.startswith("data.") and ".data." not in x}
     after = {x for x in current if not x.startswith("data.") and ".data." not in x}
     verify_addresses(before, after)
-    tests.append(rejected(lambda: verify_addresses(before, after - {"aws_lb.app_alb"}),
+    tests.append(rejected(lambda: verify_addresses(before, after - {MOVES["aws_lb.app_alb"]}),
                           AssertionError, "address drift"))
     require({RENAMES.get(x, x) for x in original} == current, "data source drift")
     prior = {(RENAMES.get(a, a), RENAMES.get(b, b)) for a, b in paths(original, edges)}
-    approved = {(lb, "module.networking.aws_vpc_security_group_ingress_rule.https")
+    approved = {(MOVES[lb], "module.networking.aws_vpc_security_group_ingress_rule.https")
                 for lb in ("aws_lb.app_alb", "aws_lb_listener.https")}
     require(paths(current, actual) == prior | approved and not prior & approved, "dependency drift")
     for filename in ("network.tf", "network_existing.tf", "network_security.tf", "review.tf"):
@@ -169,7 +171,15 @@ def migration(old, new, old_env, env):
         path = old / name
         for f in path.rglob("*") if path.is_dir() else [path]:
             if f.is_file():
-                require(f.read_bytes() == (new / f.relative_to(old)).read_bytes(), "protected file " + name)
+                expected_bytes = f.read_bytes()
+                if name == "tls.tf":
+                    original_tls = expected_bytes.decode()
+                    start = original_tls.index('resource "aws_lb_listener" "https" {')
+                    end = original_tls.index('\n}', start) + 2
+                    revised = original_tls[:start].rstrip() + "\n\n" + original_tls[end:].lstrip()
+                    revised = revised.replace("aws_lb.app_alb.dns_name", "module.edge.dns_name").replace("aws_lb.app_alb.zone_id", "module.edge.zone_id")
+                    expected_bytes = revised.encode()
+                require(expected_bytes == (new / f.relative_to(old)).read_bytes(), "protected file " + name)
     return dict(addresses={k: MOVES.get(k, k) for k in sorted(before)}, edges=len(edges),
                 vertices=len(current), controls=tests)
 
@@ -184,7 +194,7 @@ def mock(folder, env, case, original):
         require('secret_mode="required"' in source, "inactive optional mode")
         source = source.replace('secret_mode="required"', 'secret_mode="optional"')
     if original:
-        source = re.sub(r"(\btarget\s*=\s*)module\.(?:iam|networking)\.", r"\1", source)
+        source = re.sub(r"(\btarget\s*=\s*)module\.(?:iam|networking|edge)\.", r"\1", source)
     test.write_text(source)
     plan = sp.decode(sp.execute(folder, env, "test", "-json", "-verbose", "-filter=tests/inventory.tftest.hcl"))
     if not original:

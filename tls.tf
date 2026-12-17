@@ -98,20 +98,6 @@ resource "aws_acm_certificate_validation" "app" {
   validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
 }
 
-resource "aws_lb_listener" "https" {
-  depends_on        = [data.aws_acm_certificate.existing]
-  count             = local.https ? 1 : 0
-  load_balancer_arn = aws_lb.app_alb.arn
-  port              = 443
-  protocol          = "HTTPS"
-  ssl_policy        = var.tls_policy
-  certificate_arn   = local.managed_cert ? aws_acm_certificate_validation.app[0].certificate_arn : local.cert.arn
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.app_tg.arn
-  }
-}
-
 resource "aws_route53_record" "app" {
   count           = local.cert.alias ? 1 : 0
   depends_on      = [aws_ecs_service.app_service]
@@ -120,8 +106,8 @@ resource "aws_route53_record" "app" {
   type            = "A"
   allow_overwrite = false
   alias {
-    name                   = aws_lb.app_alb.dns_name
-    zone_id                = aws_lb.app_alb.zone_id
+    name                   = module.edge.dns_name
+    zone_id                = module.edge.zone_id
     evaluate_target_health = true
   }
 }

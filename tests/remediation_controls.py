@@ -15,7 +15,7 @@ def check(plan):
 def cases():
     role = "module.iam.aws_iam_role.ecs_task_execution_role"
     task = "aws_ecs_task_definition.app_task"
-    target = "aws_lb_target_group.app_tg"
+    target = "module.edge.aws_lb_target_group.app_tg"
     yield role, "after_unknown", "inline_policy", True, policy.Unknown
     yield role, "after_unknown", "managed_policy_arns", [True], policy.Unknown
     yield role, "after_unknown", "assume_role_policy", True, policy.Unknown
@@ -44,7 +44,7 @@ def main():
 
     plan = deepcopy(clean)
     group, = [c for c in plan["resource_changes"] if c["type"] == "aws_lb_target_group"]
-    plan["resource_changes"].append(dict(group, address='module.extra.aws_lb_target_group.other["one"]'))
+    plan["resource_changes"].append(dict(group, module_address="module.extra", address='module.extra.aws_lb_target_group.other["one"]'))
     expect(plan, "nested target", policy.Violation)
     for key, value in [("command", None), ("secrets", [])]:
         plan = deepcopy(clean)

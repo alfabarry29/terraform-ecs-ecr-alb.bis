@@ -143,3 +143,20 @@ moved {
   from = aws_vpc_security_group_ingress_rule.https
   to   = module.networking.aws_vpc_security_group_ingress_rule.https
 }
+
+moved {
+  from = aws_lb.app_alb
+  to   = module.edge.aws_lb.app_alb
+}
+moved {
+  from = aws_lb_target_group.app_tg
+  to   = module.edge.aws_lb_target_group.app_tg
+}
+moved {
+  from = aws_lb_listener.app_listener
+  to   = module.edge.aws_lb_listener.app_listener
+}
+moved {
+  from = aws_lb_listener.https
+  to   = module.edge.aws_lb_listener.https
+}
