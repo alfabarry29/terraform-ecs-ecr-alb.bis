@@ -100,7 +100,7 @@ resource "aws_acm_certificate_validation" "app" {
 
 resource "aws_route53_record" "app" {
   count           = local.cert.alias ? 1 : 0
-  depends_on      = [aws_ecs_service.app_service]
+  depends_on      = [module.ecs]
   zone_id         = data.aws_route53_zone.public[0].zone_id
   name            = local.cert.hostname
   type            = "A"

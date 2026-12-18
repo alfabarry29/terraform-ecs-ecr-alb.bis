@@ -86,6 +86,14 @@ approval. A later CLI assignment can override an environment variable. Staging
 and production require HTTPS, deletion protection and an explicit secret decision.
 Only same-account secret references are supported.
 
+### Terraform module boundaries
+
+The root configuration composes the `networking`, `iam`, `edge` and `ecs`
+modules. The ECS module owns the cluster, task definition and service; the root
+retains the ECR repository, CloudWatch log group, ACM certificate and Route 53
+records, and passes their required values and readiness dependencies into the
+child modules.
+
 ### Local security qualification
 
 Use a backend-free copy with the locked providers installed. Run the mocked

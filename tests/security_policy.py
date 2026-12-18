@@ -134,7 +134,7 @@ def inventory(changes, private, secret, profile):
         expected.append(("egress", TASK, "tcp", 443, 443, "cidr_ipv4", INTERNET))
 
     actual, seen = [], {}
-    required = {"module.edge.aws_lb.app_alb", "aws_ecs_service.app_service"}
+    required = {"module.edge.aws_lb.app_alb", "module.ecs.aws_ecs_service.app_service"}
     if private:
         services = ["logs", "ecr.api", "ecr.dkr"] + (["secretsmanager"] if secret else [])
         required.update(f'module.networking.aws_vpc_endpoint.interface["{s}"]' for s in services)
@@ -186,7 +186,7 @@ def inventory(changes, private, secret, profile):
         elif kind == "aws_ecs_service":
             known("network_configuration")
             config, = fields["network_configuration"]
-            if addr != "aws_ecs_service.app_service" or config["security_groups"] != [TASK]:
+            if addr != "module.ecs.aws_ecs_service.app_service" or config["security_groups"] != [TASK]:
                 raise Violation("task groups")
             if config.get("assign_public_ip") is not False:
                 raise Violation("public task placement")
@@ -300,8 +300,8 @@ def transport_and_iam(changes, stage, secret, kms, profile=None, mode=None):
             raise Malformed("missing " + field)
         require(resources[address][field] == expected, field)
 
-    lb, tg, service = "module.edge.aws_lb.app_alb", "module.edge.aws_lb_target_group.app_tg", "aws_ecs_service.app_service"
-    task = "aws_ecs_task_definition.app_task"
+    lb, tg, service = "module.edge.aws_lb.app_alb", "module.edge.aws_lb_target_group.app_tg", "module.ecs.aws_ecs_service.app_service"
+    task = "module.ecs.aws_ecs_task_definition.app_task"
     compare(lb, "enable_deletion_protection", protected)
     # S-04: one approved ALB, target group, service and task definition, all bound together.
     require({a for a in resources if ".aws_lb_target_group." in "." + a} == {tg},
@@ -502,7 +502,7 @@ def fixture(folder, mode, secret=False, stage="test", arch="X86_64", kms=False, 
         end = mock.index('  mock_data "aws_availability_zones"', start)
         header = header.replace('mock_provider "aws" {', 'mock_provider "aws" {\n' + mock[start:end], 1)
     fixed = {"module.edge.aws_lb.app_alb": {"arn": LB, "dns_name": DNS, "zone_id": "ZALB123"},
-             "aws_ecs_task_definition.app_task": {"arn": TASK_ARN}}
+             "module.ecs.aws_ecs_task_definition.app_task": {"arn": TASK_ARN}}
     if cert["mode"] == "managed":
         for domain in ("example.test", "api.example.test"):
             fixed[f'aws_route53_record.validation["{domain}"]'] = {"fqdn": "_mock." + domain}

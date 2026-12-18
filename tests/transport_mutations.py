@@ -24,6 +24,7 @@ def missing_https_files(base):
 
 def mutations(base):
     main = (base / "main.tf").read_text()
+    ecs = (base / "modules/ecs/main.tf").read_text()
     edge = (base / "modules/edge/main.tf").read_text()
     iam = (base / "modules/iam/main.tf").read_text()
     yield "public_task", {"modules/networking/extra.tf": rule("ingress", 80)}, "permission inventory"
@@ -63,7 +64,7 @@ resource "aws_iam_role_policy_attachment" "extra" {
 }
 '''}, "IAM inventory"
     yield "trust", {"modules/iam/main.tf": iam.replace("ecs-tasks.amazonaws.com", "ec2.amazonaws.com")}, "module.iam.aws_iam_role.ecs_task_execution_role"
-    yield "plaintext", {"main.tf": main.replace('name  = "ENV"', 'name  = "APP_SECRET"')}, "environment"
+    yield "plaintext", {"modules/ecs/main.tf": ecs.replace('name  = "ENV"', 'name  = "APP_SECRET"')}, "environment"
     yield "deletion", {"modules/edge/main.tf": edge.replace("enable_deletion_protection = var.deletion_protection",
                                               "enable_deletion_protection = false")}, "enable_deletion_protection"
 

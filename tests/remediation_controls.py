@@ -14,7 +14,7 @@ def check(plan):
 
 def cases():
     role = "module.iam.aws_iam_role.ecs_task_execution_role"
-    task = "aws_ecs_task_definition.app_task"
+    task = "module.ecs.aws_ecs_task_definition.app_task"
     target = "module.edge.aws_lb_target_group.app_tg"
     yield role, "after_unknown", "inline_policy", True, policy.Unknown
     yield role, "after_unknown", "managed_policy_arns", [True], policy.Unknown

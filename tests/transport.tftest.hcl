@@ -248,7 +248,7 @@ run "no_task_role" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = aws_ecs_task_definition.app_task.task_role_arn == null
+    condition     = module.ecs.task_contract.task_role_arn == null
     error_message = "Check no_task_role."
   }
 }
@@ -269,7 +269,7 @@ run "trust" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
+    condition     = module.iam.permissions_ready && module.ecs.task_contract.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check trust."
   }
 }
@@ -282,7 +282,7 @@ run "limited" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
+    condition     = module.iam.permissions_ready && module.ecs.task_contract.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check limited."
   }
 }
@@ -295,7 +295,7 @@ run "logs" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
+    condition     = module.iam.permissions_ready && module.ecs.task_contract.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check logs."
   }
 }
@@ -308,7 +308,7 @@ run "token" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = module.iam.permissions_ready && aws_ecs_task_definition.app_task.execution_role_arn == module.iam.execution_role_arn
+    condition     = module.iam.permissions_ready && module.ecs.task_contract.execution_role_arn == module.iam.execution_role_arn
     error_message = "Check token."
   }
 }
@@ -415,7 +415,7 @@ run "injection" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
+    condition     = module.ecs.task_contract.secret_reference_matches
     error_message = "Check injection."
   }
 }
@@ -429,7 +429,7 @@ run "plaintext" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].environment == [{ name = "ENV", value = "prod" }]
+    condition     = module.ecs.task_contract.environment == [{ name = "ENV", value = "prod" }]
     error_message = "Check plaintext."
   }
 }
@@ -443,7 +443,7 @@ run "narrow_secret" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
+    condition     = module.iam.permissions_ready && local.has_secret_arn && module.ecs.task_contract.secret_reference_matches
     error_message = "Check narrow_secret."
   }
 }
@@ -457,7 +457,7 @@ run "default_key" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
+    condition     = module.iam.permissions_ready && local.has_secret_arn && module.ecs.task_contract.secret_reference_matches
     error_message = "Check default_key."
   }
 }
@@ -469,7 +469,7 @@ run "decrypt" {
     app_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:fixture-abc123"
   }
   assert {
-    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
+    condition     = module.iam.permissions_ready && local.has_secret_arn && module.ecs.task_contract.secret_reference_matches
     error_message = "Check decrypt."
   }
 }

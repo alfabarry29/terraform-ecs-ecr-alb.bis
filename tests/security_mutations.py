@@ -25,6 +25,7 @@ def samples(base):
     alb = "var.alb_security_group_id"
     task = "module.networking.task_security_group_id"
     main = (base / "main.tf").read_text()
+    ecs = (base / "modules/ecs/main.tf").read_text()
     security = (base / "modules/networking/network_security.tf").read_text()
     edge = (base / "modules/edge/main.tf").read_text()
     lb = re.search('(?ms)^resource "aws_lb" "app_alb".*?^}', edge)[0]
@@ -84,8 +85,11 @@ def samples(base):
         ("multiple", alb, '"sg-77777777","sg-88888888"'),
         ("unknown_lb", alb, "terraform_data.future.output"),
     ]:
-        path, source = ("main.tf", main) if group == task else ("modules/edge/main.tf", edge)
-        yield name, {path: source.replace(f"[{group}]", f"[{group},{extra}]"),
+        if group == task:
+            path, source, selector = "modules/ecs/main.tf", ecs, "var.task_security_group_id"
+        else:
+            path, source, selector = "modules/edge/main.tf", edge, group
+        yield name, {path: source.replace(f"[{selector}]", f"[{selector},{extra}]"),
                      "modules/edge/separate.tf": future if name == "unknown_lb" else ""}
     for name in ("alias_alb", "alias_only"):
         files = {}

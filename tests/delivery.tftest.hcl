@@ -46,10 +46,10 @@ run "read_only" {
   }
   assert {
     condition = (
-      aws_ecs_task_definition.app_task.runtime_platform[0].cpu_architecture == "X86_64" &&
+      module.ecs.task_contract.cpu_architecture == "X86_64" &&
       local.release_tag == "frontend-amd64-${local.source_sha256}" &&
       null_resource.verified_frontend.triggers.digest == local.release_digest &&
-      jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].image == "${local.repository_url}@${local.release_digest}"
+      module.ecs.task_contract.image == "${local.repository_url}@${local.release_digest}"
     )
     error_message = "The task must use the checked registry digest."
   }
@@ -72,7 +72,7 @@ run "arm" {
   variables { cpu_architecture = "ARM64" }
   assert {
     condition = (
-      aws_ecs_task_definition.app_task.runtime_platform[0].cpu_architecture == "ARM64" &&
+      module.ecs.task_contract.cpu_architecture == "ARM64" &&
       null_resource.frontend_image.triggers.platform == "linux/arm64" &&
       local.release_tag == "frontend-arm64-${local.source_sha256}" &&
       local.source_sha256 != trimprefix(run.read_only.frontend_release.tag, "frontend-amd64-")

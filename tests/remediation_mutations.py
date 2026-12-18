@@ -89,22 +89,22 @@ def iam_cases(iam):
            {}, ("Violation", "unexpected role"), [("module.iam.aws_iam_role.extra", NEW)])
 
 
-def routing_cases(main, edge):
-    s, t = "aws_ecs_service.app_service", "aws_ecs_task_definition.app_task"
-    lb_block = re.search(r'(?ms)^  load_balancer \{.*?^  \}', main)[0]
-    yield ("S-04", "ecs_target_group_arn", {"main.tf": main.replace(lb_block, lb_block.replace(
-        "module.edge.target_group_arn", f'"{OTHER_TG}"'))}, {}, ("Violation", "load_balancer"), [(s, "load_balancer")])
+def routing_cases(main, ecs, edge):
+    s, t = "module.ecs.aws_ecs_service.app_service", "module.ecs.aws_ecs_task_definition.app_task"
+    lb_block = re.search(r'(?ms)^  load_balancer \{.*?^  \}', ecs)[0]
+    yield ("S-04", "ecs_target_group_arn", {"main.tf": main.replace(
+        "module.edge.target_group_arn", f'"{OTHER_TG}"')}, {}, ("Violation", "load_balancer"), [(s, "load_balancer")])
     yield ("S-04", "listener_forward_target", {"modules/edge/main.tf": edge.replace(
         "target_group_arn = var.https_enabled ? null : aws_lb_target_group.app_tg.arn",
         f'target_group_arn = var.https_enabled ? null : "{OTHER_TG}"')}, {}, ("Violation", "forward"),
         [("module.edge.aws_lb_listener.app_listener", "default_action")])
     yield ("S-04", "https_forward_target", {"tls.tf": None}, dict(stage="prod"), ("Violation", "forward"),
            [("module.edge.aws_lb_listener.https[0]", "default_action")])
-    yield ("S-04", "service_container_name", {"main.tf": main.replace(lb_block, lb_block.replace(
+    yield ("S-04", "service_container_name", {"modules/ecs/main.tf": ecs.replace(lb_block, lb_block.replace(
         'container_name   = "webapp"', 'container_name   = "other"'))}, {}, ("Violation", "load_balancer"), [(s, "load_balancer")])
-    yield ("S-04", "service_container_port", {"main.tf": main.replace(lb_block, lb_block.replace(
+    yield ("S-04", "service_container_port", {"modules/ecs/main.tf": ecs.replace(lb_block, lb_block.replace(
         "container_port   = 80", "container_port   = 8080"))}, {}, ("Violation", "load_balancer"), [(s, "load_balancer")])
-    yield ("S-04", "task_container_port", {"main.tf": main.replace("containerPort = 80", "containerPort = 8080")},
+    yield ("S-04", "task_container_port", {"modules/ecs/main.tf": ecs.replace("containerPort = 80", "containerPort = 8080")},
            {}, ("Violation", "container portMappings"), [(t, "container_definitions")])
     yield ("S-04", "target_group_port", {"modules/edge/main.tf": edge.replace("port        = 80", "port        = 8080")},
            {}, ("Violation", "port"), [("module.edge.aws_lb_target_group.app_tg", "port")])
@@ -113,21 +113,21 @@ def routing_cases(main, edge):
     tg = re.search(r'(?ms)^resource "aws_lb_target_group" "app_tg".*?^}', edge)[0]
     yield ("S-04", "extra_target_group", {"modules/edge/extra.tf": tg.replace('"app_tg"', '"extra"').replace("tg-${", "tx-${")},
            {}, ("Violation", "target group inventory"), [("module.edge.aws_lb_target_group.extra", NEW)])
-    yield ("S-04", "extra_service_association", {"main.tf": main.replace(lb_block, lb_block + "\n" + lb_block.replace(
+    yield ("S-04", "extra_service_association", {"modules/ecs/main.tf": ecs.replace(lb_block, lb_block + "\n" + lb_block.replace(
         "container_port   = 80", "container_port   = 81"))}, {}, ("Violation", "service load balancer association"),
         [(s, "load_balancer")])
-    yield ("S-04", "unknown_service_target", {"main.tf": main.replace(lb_block, lb_block.replace(
-        "module.edge.target_group_arn", "terraform_data.security.id"))}, {}, ("Unknown", "unknown load_balancer"),
+    yield ("S-04", "unknown_service_target", {"main.tf": main.replace(
+        "module.edge.target_group_arn", "terraform_data.security.id")}, {}, ("Unknown", "unknown load_balancer"),
         [(s, "load_balancer")])
-    yield ("S-04", "public_ip", {"main.tf": main.replace("assign_public_ip = false", "assign_public_ip = true")},
+    yield ("S-04", "public_ip", {"modules/ecs/main.tf": ecs.replace("assign_public_ip = false", "assign_public_ip = true")},
            {}, ("Violation", "public task placement"), [(s, "network_configuration")])
-    yield ("S-04", "public_subnets", {"main.tf": main.replace("subnets          = module.networking.private_subnets",
-                                                              "subnets          = module.networking.public_subnets")},
+    yield ("S-04", "public_subnets", {"main.tf": main.replace(
+        "module.networking.private_subnets", "module.networking.public_subnets")},
            {}, ("Violation", "task subnets"), [(s, "network_configuration")])
 
 
-def container_cases(main):
-    t = "aws_ecs_task_definition.app_task"
+def container_cases(ecs):
+    t = "module.ecs.aws_ecs_task_definition.app_task"
     anchor = "      essential = true\n"
     for name, field, reason in [
         ("command", 'command = ["synthetic-marker"]', "container command"),
@@ -137,18 +137,18 @@ def container_cases(main):
         ("repository_credentials", 'repositoryCredentials = { credentialsParameter = "arn:aws:secretsmanager:us-east-1:123456789012:secret:synthetic-abc123" }',
          "container repositoryCredentials"),
     ]:
-        yield ("container", name, {"main.tf": main.replace(anchor, anchor + "      " + field + "\n", 1)},
+        yield ("container", name, {"modules/ecs/main.tf": ecs.replace(anchor, anchor + "      " + field + "\n", 1)},
                {}, ("Violation", reason), [(t, "container_definitions")])
-    yield ("container", "mutable_image", {"main.tf": main.replace("image     = local.verified_image",
+    yield ("container", "mutable_image", {"modules/ecs/main.tf": ecs.replace("image     = var.image",
                                                                   'image     = "public.ecr.aws/synthetic/httpd:latest"')},
            {}, ("Violation", "container image"), [(t, "container_definitions")])
-    yield ("container", "log_driver", {"main.tf": main.replace('logDriver = "awslogs"', 'logDriver = "json-file"')},
+    yield ("container", "log_driver", {"modules/ecs/main.tf": ecs.replace('logDriver = "awslogs"', 'logDriver = "json-file"')},
            {}, ("Violation", "container logConfiguration"), [(t, "container_definitions")])
-    yield ("container", "plaintext_variable", {"main.tf": main.replace(
-        'value = local.env_suffix\n        }', 'value = local.env_suffix\n        },\n        {\n          name  = "DB_PASSWORD"\n          value = "synthetic-not-a-secret"\n        }')},
+    yield ("container", "plaintext_variable", {"modules/ecs/main.tf": ecs.replace(
+        'value = var.environment\n        }', 'value = var.environment\n        },\n        {\n          name  = "DB_PASSWORD"\n          value = "synthetic-not-a-secret"\n        }')},
         {}, ("Violation", "environment"), [(t, "container_definitions")])
-    yield ("container", "sidecar", {"main.tf": main.replace("  container_definitions = jsonencode([\n",
-                                                            '  container_definitions = jsonencode([\n    { name = "sidecar", image = local.verified_image, essential = false },\n')},
+    yield ("container", "sidecar", {"modules/ecs/main.tf": ecs.replace("  container_definitions = jsonencode([\n",
+                                                            '  container_definitions = jsonencode([\n    { name = "sidecar", image = var.image, essential = false },\n')},
            {}, ("Violation", "additional container"), [(t, "container_definitions")])
 
 
@@ -222,10 +222,10 @@ REQUIRED_EDGES = [
     ("module.edge.aws_lb_listener.https", "module.edge.aws_lb_target_group.app_tg"),
     ("aws_acm_certificate_validation.app", "aws_route53_record.validation"),
     ("aws_acm_certificate.app", "terraform_data.security"),
-    ("aws_ecs_service.app_service", "module.edge.aws_lb_listener.app_listener"),
-    ("aws_ecs_service.app_service", "module.edge.aws_lb_listener.https"),
-    ("aws_ecs_service.app_service", "module.networking.aws_vpc_security_group_ingress_rule.https"),
-    ("aws_ecs_service.app_service", "module.edge.aws_lb_target_group.app_tg"),
+    ("module.ecs.aws_ecs_service.app_service", "module.edge.aws_lb_listener.app_listener"),
+    ("module.ecs.aws_ecs_service.app_service", "module.edge.aws_lb_listener.https"),
+    ("module.ecs.aws_ecs_service.app_service", "module.networking.aws_vpc_security_group_ingress_rule.https"),
+    ("module.ecs.aws_ecs_service.app_service", "module.edge.aws_lb_target_group.app_tg"),
 ]
 
 
@@ -251,7 +251,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         base, env = sp.sandbox(root)
-        text = {n: (base / n).read_text() for n in ("modules/edge/main.tf", "main.tf", "modules/iam/main.tf", "tls.tf", "security.tf")}
+        text = {n: (base / n).read_text() for n in ("modules/edge/main.tf", "main.tf", "modules/ecs/main.tf", "modules/iam/main.tf", "tls.tf", "security.tf")}
 
         # S-03 graph assertions on the candidate plus per-configuration activation.
         dot = sp.execute(base, env, "graph")
@@ -285,8 +285,10 @@ def main():
                 failures.append(name)
 
         refs = {}
-        all_cases = [*iam_cases(text["modules/iam/main.tf"]), *routing_cases(text["main.tf"], text["modules/edge/main.tf"]),
-                     *container_cases(text["main.tf"]), *https_cases(text["main.tf"], text["modules/edge/main.tf"], text["tls.tf"], text["security.tf"], base)]
+        all_cases = [*iam_cases(text["modules/iam/main.tf"]),
+                     *routing_cases(text["main.tf"], text["modules/ecs/main.tf"], text["modules/edge/main.tf"]),
+                     *container_cases(text["modules/ecs/main.tf"]),
+                     *https_cases(text["main.tf"], text["modules/edge/main.tf"], text["tls.tf"], text["security.tf"], base)]
         for finding, name, files, kw, (want, reason), targets in all_cases:
             if name == "https_forward_target":
                 files = {"modules/edge/main.tf": text["modules/edge/main.tf"].replace(

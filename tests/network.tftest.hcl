@@ -164,9 +164,9 @@ run "private_tasks" {
   command = plan
   assert {
     condition = (
-      aws_ecs_service.app_service.network_configuration[0].subnets == toset(["subnet-33333333", "subnet-44444444"]) &&
-      !aws_ecs_service.app_service.network_configuration[0].assign_public_ip &&
-      aws_ecs_task_definition.app_task.network_mode == "awsvpc"
+      module.ecs.service_contract.subnets == toset(["subnet-33333333", "subnet-44444444"]) &&
+      !module.ecs.service_contract.assign_public_ip &&
+      module.ecs.task_contract.network_mode == "awsvpc"
     )
     error_message = "Check private tasks."
   }

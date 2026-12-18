@@ -19,7 +19,7 @@ run "private_backend" {
     secret_mode = "disabled"
   }
   assert {
-    condition     = !aws_ecs_service.app_service.network_configuration[0].assign_public_ip && module.networking.probe_aws_vpc_security_group_ingress_rule_allow_alb_to_tasks.referenced_security_group_id == module.networking.probe_aws_security_group_alb_sg.id
+    condition     = !module.ecs.service_contract.assign_public_ip && module.networking.probe_aws_vpc_security_group_ingress_rule_allow_alb_to_tasks.referenced_security_group_id == module.networking.probe_aws_security_group_alb_sg.id
     error_message = "Check private_backend."
   }
 }
