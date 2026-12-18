@@ -21,7 +21,7 @@ run "x86_allowed" {
   assert {
     condition = (
       module.networking.probe_aws_subnet_private["b"].availability_zone_id == "use1-az3" &&
-      aws_ecs_task_definition.app_task.runtime_platform[0].cpu_architecture == "X86_64"
+      module.ecs.task_contract.cpu_architecture == "X86_64"
     )
     error_message = "Check x86 allowed."
   }
@@ -184,7 +184,7 @@ run "private_ingress_only" {
   command = plan
   assert {
     condition = (
-      aws_ecs_service.app_service.network_configuration[0].security_groups == toset(["sg-22222222"]) &&
+      module.ecs.service_contract.security_groups == toset(["sg-22222222"]) &&
       module.networking.probe_aws_vpc_security_group_ingress_rule_allow_alb_to_tasks.cidr_ipv4 == null &&
       module.networking.probe_aws_vpc_security_group_ingress_rule_allow_alb_to_tasks.cidr_ipv6 == null &&
       module.networking.probe_aws_vpc_security_group_ingress_rule_allow_alb_to_tasks.ip_protocol == "tcp" &&

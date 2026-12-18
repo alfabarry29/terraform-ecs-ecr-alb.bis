@@ -24,6 +24,10 @@ for p in [*src.glob("*.tf"),src/".terraform.lock.hcl",src/"terraform.tfvars",src
 for name in ("frontend","scripts","modules","tests"):
     shutil.copytree(src/name,work/name,ignore=shutil.ignore_patterns(".terraform","__pycache__","*.tfstate*"))
 os.chdir(work)
+# Only mocked assertions consume the ECS contracts.
+ecs_views = P("modules/ecs/test_views.tf")
+require(not ecs_views.exists(), "ECS test view conflict")
+shutil.copyfile("tests/network_cases/ecs-views.tf.inc", ecs_views)
 net=P("modules/networking")
 fixtures=P("tests/network_cases")
 records=json.loads((fixtures/"cases.json").read_text())
@@ -143,6 +147,7 @@ try:
             if not runs: sys.exit('No completed runs. Inspect '+str(run/(f.name+'.log')))
     if not failures: print('179 root cases accepted under the isolated harness',flush=True)
     edge_views.unlink()
+    ecs_views.unlink()
     for suite in ['security_policy','security_mutations','transport_mutations','review_policy','remediation_controls','remediation_mutations','remediation_policy']:
         r=execute(suite,[sys.executable,'-u','tests/'+suite+'.py'],check=False)
         if r.returncode:

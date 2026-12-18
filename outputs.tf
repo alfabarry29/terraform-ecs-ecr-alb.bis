@@ -9,7 +9,7 @@ output "ecr_repository_url" {
 
 output "ecs_cluster_name" {
   description = "ECS Cluster name"
-  value       = aws_ecs_cluster.app_cluster.name
+  value       = module.ecs.cluster_name
 }
 
 output "alb_dns_name" {
@@ -19,7 +19,7 @@ output "alb_dns_name" {
 
 output "service_name" {
   description = "ECS Service name"
-  value       = aws_ecs_service.app_service.name
+  value       = module.ecs.service_name
 }
 
 output "task_role_arn" {

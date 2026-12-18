@@ -148,7 +148,7 @@ run "same_account_secret" {
     secret_key_arn = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
   }
   assert {
-    condition     = module.iam.permissions_ready && local.has_secret_arn && jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets[0].valueFrom == var.app_secret_arn
+    condition     = module.iam.permissions_ready && local.has_secret_arn && module.ecs.task_contract.secret_reference_matches
     error_message = "Same-account secret must be granted exactly."
   }
 }
@@ -221,7 +221,7 @@ run "disabled_secret" {
     app_secret_arn = ""
   }
   assert {
-    condition     = (module.iam.permissions_ready && !local.has_secret_arn) && length(jsondecode(aws_ecs_task_definition.app_task.container_definitions)[0].secrets) == 0
+    condition     = (module.iam.permissions_ready && !local.has_secret_arn) && module.ecs.task_contract.secret_count == 0
     error_message = "Disabled secret mode must not grant or inject."
   }
 }

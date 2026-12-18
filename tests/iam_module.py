@@ -66,6 +66,8 @@ NETWORK_DATA = (
 MOVES.update({key: "module.networking." + key for key in NETWORK})
 EDGE = ('aws_lb.app_alb', 'aws_lb_target_group.app_tg', 'aws_lb_listener.app_listener', 'aws_lb_listener.https')
 MOVES.update({key: "module.edge." + key for key in EDGE})
+ECS = ("aws_ecs_cluster.app_cluster", "aws_ecs_task_definition.app_task", "aws_ecs_service.app_service")
+MOVES.update({key: "module.ecs." + key for key in ECS})
 RENAMES = {**MOVES, **{key: "module.networking." + key for key in NETWORK_DATA}}
 
 # stage, secret decision, KMS, outbound, architecture, certificate
@@ -138,7 +140,7 @@ def migration(old, new, old_env, env):
     text = "\n".join(p.read_text() for p in new.rglob("*.tf"))
     pairs = re.findall(r'moved\s*\{\s*from\s*=\s*(\S+)\s+to\s*=\s*(\S+)\s*\}', text)
     verify_moves(pairs)
-    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == len(MOVES) == 33, "extra move")
+    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == len(MOVES) == 36, "extra move")
     tests = [
         rejected(lambda: verify_moves(pairs[:-1]), AssertionError, "missing or incorrect move"),
         rejected(lambda: verify_moves(pairs + pairs[:1]), AssertionError, "duplicate move destination"),
@@ -164,7 +166,7 @@ def migration(old, new, old_env, env):
         require(expected == (new / "modules/networking" / filename).read_text(), "network drift " + filename)
     for attachment, policy in ((ATTACH, POLICY), (GRANT, SECRET)):
         require((MOVES[attachment], MOVES[ROLE]) in actual and (MOVES[attachment], MOVES[policy]) in actual
-                and ("aws_ecs_service.app_service", MOVES[attachment]) in actual, "attachment readiness")
+                and ("module.ecs.aws_ecs_service.app_service", MOVES[attachment]) in actual, "attachment readiness")
     for name in ("delivery.tf", "locals.tf", "network_inputs.tf",
                  "tls.tf", "security.tf", ".terraform.lock.hcl",
                  "versions.tf", "providers.tf", "variables.tf", "scripts", "frontend", "modules/review_context"):
@@ -178,6 +180,7 @@ def migration(old, new, old_env, env):
                     end = original_tls.index('\n}', start) + 2
                     revised = original_tls[:start].rstrip() + "\n\n" + original_tls[end:].lstrip()
                     revised = revised.replace("aws_lb.app_alb.dns_name", "module.edge.dns_name").replace("aws_lb.app_alb.zone_id", "module.edge.zone_id")
+                    revised = revised.replace("aws_ecs_service.app_service", "module.ecs")
                     expected_bytes = revised.encode()
                 require(expected_bytes == (new / f.relative_to(old)).read_bytes(), "protected file " + name)
     return dict(addresses={k: MOVES.get(k, k) for k in sorted(before)}, edges=len(edges),

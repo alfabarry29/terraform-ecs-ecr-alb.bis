@@ -160,3 +160,18 @@ moved {
   from = aws_lb_listener.https
   to   = module.edge.aws_lb_listener.https
 }
+
+moved {
+  from = aws_ecs_cluster.app_cluster
+  to   = module.ecs.aws_ecs_cluster.app_cluster
+}
+
+moved {
+  from = aws_ecs_task_definition.app_task
+  to   = module.ecs.aws_ecs_task_definition.app_task
+}
+
+moved {
+  from = aws_ecs_service.app_service
+  to   = module.ecs.aws_ecs_service.app_service
+}

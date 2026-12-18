@@ -6,8 +6,8 @@ run "existing_routing" {
       module.networking.probe_data_aws_route_table_effective["subnet-44444444"].route_table_id == "rtb-99999999" &&
       module.networking.probe_data_aws_route_table_effective["subnet-11111111"].route_table_id == "rtb-11111111" &&
       aws_lb.app_alb.subnets == toset(var.public_subnets) &&
-      aws_ecs_service.app_service.network_configuration[0].subnets == toset(var.private_subnets) &&
-      !aws_ecs_service.app_service.network_configuration[0].assign_public_ip
+      module.ecs.service_contract.subnets == toset(var.private_subnets) &&
+      !module.ecs.service_contract.assign_public_ip
     )
     error_message = "Check existing routing."
   }
