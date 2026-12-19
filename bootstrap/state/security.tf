@@ -29,7 +29,7 @@ locals {
     Condition = { Bool = { "aws:SecureTransport" = "false" } }
   } }
   enforce_key = {
-    Sid       = "RequireProductionKey", Effect = "Deny", Principal = "*", Action = "s3:PutObject", Resource = "${local.arns.production}/*"
+    Sid       = "RequireProductionKey", Effect = "Deny", Principal = "*", Action = "s3:PutObject", Resource = "${lookup(local.arns, "production", "")}/*"
     Condition = { StringNotEquals = { "s3:x-amz-server-side-encryption-aws-kms-key-id" = var.production_key } }
   }
 }

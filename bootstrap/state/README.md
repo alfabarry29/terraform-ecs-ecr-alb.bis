@@ -1,3 +1,12 @@
+## Training mode (default)
+
+Supply owner, buckets with only nonproduction, and distinct roles for dev, test and staging.
+Omit production_key. The bootstrap emits policy templates and does not create roles.
+The production settings below apply only with enable_production = true, both bucket names,
+all four roles and a separately reviewed production KMS key. Never disable production on an
+existing production deployment. Protect bootstrap state separately before any deployment.
+This change does not activate the application backend or migrate state.
+
 # Phase 7.2C local candidate
 
 This independent bootstrap root proposes two buckets under one backend account in us-east-1. Dev, test and staging share nonproduction storage. Prod uses a separate bucket with an existing customer-managed regional KMS key. No key or role is created. The owner, names, four distinct role ARNs and key ARN have no deployment defaults. Review name availability, account ownership, KMS key policy and key status before any operational use.
