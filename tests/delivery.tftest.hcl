@@ -37,10 +37,10 @@ run "read_only" {
     condition = (
       !local.publish && length(data.aws_ecr_image.published) == 0 &&
       null_resource.frontend_image.triggers.publish == "false" &&
-      aws_ecr_repository.app_repo.image_tag_mutability == "IMMUTABLE" &&
-      !aws_ecr_repository.app_repo.force_delete &&
-      aws_ecr_repository.app_repo.image_scanning_configuration[0].scan_on_push &&
-      aws_ecr_repository.app_repo.encryption_configuration[0].encryption_type == "AES256"
+      module.ecr.repository_contract.image_tag_mutability == "IMMUTABLE" &&
+      !module.ecr.repository_contract.force_delete &&
+      module.ecr.repository_contract.image_scanning_configuration[0].scan_on_push &&
+      module.ecr.repository_contract.encryption_configuration[0].encryption_type == "AES256"
     )
     error_message = "Default delivery must only read an existing immutable release."
   }

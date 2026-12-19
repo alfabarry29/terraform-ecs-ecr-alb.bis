@@ -4,7 +4,7 @@
 
 output "ecr_repository_url" {
   description = "ECR Repository URL"
-  value       = aws_ecr_repository.app_repo.repository_url
+  value       = module.ecr.repository_url
 }
 
 output "ecs_cluster_name" {

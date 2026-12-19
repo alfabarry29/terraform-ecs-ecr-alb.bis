@@ -15,7 +15,7 @@ locals {
   source_tag      = "${local.tag_prefix}${local.source_sha256}"
   release_tag     = var.rollback_release == null ? local.source_tag : var.rollback_release.tag
   repository_name = "webapp-${local.env_suffix}"
-  repository_url  = aws_ecr_repository.app_repo.repository_url
+  repository_url  = module.ecr.repository_url
   publish         = var.authorized_publication != null
   release_digest  = local.publish ? data.aws_ecr_image.published[0].image_digest : data.aws_ecr_image.existing[0].image_digest
   verified_image  = "${local.repository_url}@${local.release_digest}"

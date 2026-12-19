@@ -175,3 +175,8 @@ moved {
   from = aws_ecs_service.app_service
   to   = module.ecs.aws_ecs_service.app_service
 }
+
+moved {
+  from = aws_ecr_repository.app_repo
+  to   = module.ecr.aws_ecr_repository.app_repo
+}
