@@ -28,6 +28,9 @@ os.chdir(work)
 ecs_views = P("modules/ecs/test_views.tf")
 require(not ecs_views.exists(), "ECS test view conflict")
 shutil.copyfile("tests/network_cases/ecs-views.tf.inc", ecs_views)
+ecr_views = P("modules/ecr/test_views.tf")
+require(not ecr_views.exists(), "ECR test view conflict")
+shutil.copyfile("tests/network_cases/ecr-views.tf.inc", ecr_views)
 net=P("modules/networking")
 fixtures=P("tests/network_cases")
 records=json.loads((fixtures/"cases.json").read_text())
@@ -148,6 +151,7 @@ try:
     if not failures: print('179 root cases accepted under the isolated harness',flush=True)
     edge_views.unlink()
     ecs_views.unlink()
+    ecr_views.unlink()
     for suite in ['security_policy','security_mutations','transport_mutations','review_policy','remediation_controls','remediation_mutations','remediation_policy']:
         r=execute(suite,[sys.executable,'-u','tests/'+suite+'.py'],check=False)
         if r.returncode:

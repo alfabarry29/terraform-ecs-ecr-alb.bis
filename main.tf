@@ -6,23 +6,9 @@
 #---------------------------------------------
 # 1. ECR Repository
 #---------------------------------------------
-resource "aws_ecr_repository" "app_repo" {
-  name                 = local.repository_name
-  image_tag_mutability = "IMMUTABLE"
-  force_delete         = false
-
-  lifecycle {
-    prevent_destroy = true
-  }
-
-  image_scanning_configuration {
-    scan_on_push = true
-  }
-
-  encryption_configuration {
-    encryption_type = "AES256"
-  }
-
+module "ecr" {
+  source          = "./modules/ecr"
+  repository_name = local.repository_name
   tags = merge(local.common_tags, {
     Name = "ecr-webapp-${local.env_suffix}"
   })

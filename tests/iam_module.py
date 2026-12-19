@@ -68,6 +68,7 @@ EDGE = ('aws_lb.app_alb', 'aws_lb_target_group.app_tg', 'aws_lb_listener.app_lis
 MOVES.update({key: "module.edge." + key for key in EDGE})
 ECS = ("aws_ecs_cluster.app_cluster", "aws_ecs_task_definition.app_task", "aws_ecs_service.app_service")
 MOVES.update({key: "module.ecs." + key for key in ECS})
+MOVES["aws_ecr_repository.app_repo"] = "module.ecr.aws_ecr_repository.app_repo"
 RENAMES = {**MOVES, **{key: "module.networking." + key for key in NETWORK_DATA}}
 
 # stage, secret decision, KMS, outbound, architecture, certificate
@@ -140,7 +141,7 @@ def migration(old, new, old_env, env):
     text = "\n".join(p.read_text() for p in new.rglob("*.tf"))
     pairs = re.findall(r'moved\s*\{\s*from\s*=\s*(\S+)\s+to\s*=\s*(\S+)\s*\}', text)
     verify_moves(pairs)
-    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == len(MOVES) == 36, "extra move")
+    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == len(MOVES) == 37, "extra move")
     tests = [
         rejected(lambda: verify_moves(pairs[:-1]), AssertionError, "missing or incorrect move"),
         rejected(lambda: verify_moves(pairs + pairs[:1]), AssertionError, "duplicate move destination"),
@@ -182,6 +183,11 @@ def migration(old, new, old_env, env):
                     revised = revised.replace("aws_lb.app_alb.dns_name", "module.edge.dns_name").replace("aws_lb.app_alb.zone_id", "module.edge.zone_id")
                     revised = revised.replace("aws_ecs_service.app_service", "module.ecs")
                     expected_bytes = revised.encode()
+                if name == "delivery.tf":
+                    # Only the singleton repository URL reference moved into module.ecr.
+                    old_url = b"aws_ecr_repository.app_repo.repository_url"
+                    require(expected_bytes.count(old_url) == 1, "unexpected delivery URL reference count")
+                    expected_bytes = expected_bytes.replace(old_url, b"module.ecr.repository_url", 1)
                 require(expected_bytes == (new / f.relative_to(old)).read_bytes(), "protected file " + name)
     return dict(addresses={k: MOVES.get(k, k) for k in sorted(before)}, edges=len(edges),
                 vertices=len(current), controls=tests)
