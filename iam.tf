@@ -6,7 +6,7 @@ module "iam" {
   account_id      = local.account
   region          = var.region
   repository_name = local.repository_name
-  log_group_name  = aws_cloudwatch_log_group.ecs_log_group.name
+  log_group_name  = module.cloudwatch.log_group_name
   secret_enabled  = nonsensitive(local.has_secret_arn)
   app_secret_arn  = var.app_secret_arn
   secret_region   = local.secret_region

@@ -180,3 +180,8 @@ moved {
   from = aws_ecr_repository.app_repo
   to   = module.ecr.aws_ecr_repository.app_repo
 }
+
+moved {
+  from = aws_cloudwatch_log_group.ecs_log_group
+  to   = module.cloudwatch.aws_cloudwatch_log_group.ecs_log_group
+}

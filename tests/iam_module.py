@@ -69,6 +69,7 @@ MOVES.update({key: "module.edge." + key for key in EDGE})
 ECS = ("aws_ecs_cluster.app_cluster", "aws_ecs_task_definition.app_task", "aws_ecs_service.app_service")
 MOVES.update({key: "module.ecs." + key for key in ECS})
 MOVES["aws_ecr_repository.app_repo"] = "module.ecr.aws_ecr_repository.app_repo"
+MOVES["aws_cloudwatch_log_group.ecs_log_group"] = "module.cloudwatch.aws_cloudwatch_log_group.ecs_log_group"
 RENAMES = {**MOVES, **{key: "module.networking." + key for key in NETWORK_DATA}}
 
 # stage, secret decision, KMS, outbound, architecture, certificate
@@ -141,7 +142,7 @@ def migration(old, new, old_env, env):
     text = "\n".join(p.read_text() for p in new.rglob("*.tf"))
     pairs = re.findall(r'moved\s*\{\s*from\s*=\s*(\S+)\s+to\s*=\s*(\S+)\s*\}', text)
     verify_moves(pairs)
-    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == len(MOVES) == 37, "extra move")
+    require(len(re.findall(r'(?m)^\s*moved\s*\{', text)) == len(MOVES) == 38, "extra move")
     tests = [
         rejected(lambda: verify_moves(pairs[:-1]), AssertionError, "missing or incorrect move"),
         rejected(lambda: verify_moves(pairs + pairs[:1]), AssertionError, "duplicate move destination"),
