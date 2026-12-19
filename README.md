@@ -136,3 +136,27 @@ On the AWS Management Console: Please verify that all the resources have been cr
 6.  ALB + Target Group + Listener
 
 7.  ECS Task + Service (Fargate)
+
+## Terraform module ownership
+
+The root module connects the application to its infrastructure. Start with the
+following files when tracing a deployment.
+
+| Root file | Child module | Responsibility |
+| --- | --- | --- |
+| network.tf | [Networking](modules/networking/) | VPC selection, subnets, routing and security groups |
+| review.tf | [Review context](modules/review_context/) | Context for existing-network checks |
+| iam.tf | [IAM](modules/iam/) | Task execution role and scoped permissions |
+| main.tf | [ECR](modules/ecr/) | Immutable application image repository |
+| main.tf | [CloudWatch](modules/cloudwatch/) | ECS log group with seven-day retention |
+| main.tf | [Edge](modules/edge/) | Application Load Balancer, target group and listeners |
+| main.tf | [ECS](modules/ecs/) | Cluster, task definition and private Fargate service |
+
+The root keeps publication authorization and image digest verification in
+`delivery.tf`, environment safeguards in `security.tf`, and certificate and DNS
+resources in `tls.tf`. Trace service startup through the verified image,
+execution permissions, networking and listener readiness inputs in `main.tf`.
+
+Keep the 38 address mappings in `moved.tf` when upgrading existing deployments.
+Before applying, review a separately authorized plan against the intended
+state for unexpected replacements, deletions and changes to instance keys.
