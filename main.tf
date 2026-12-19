@@ -17,8 +17,9 @@ module "ecr" {
 #---------------------------------------------
 # 7. CloudWatch Log Group for ECS (create before task)
 #---------------------------------------------
-resource "aws_cloudwatch_log_group" "ecs_log_group" {
-  name              = "/ecs/webapp-${local.env_suffix}"
+module "cloudwatch" {
+  source            = "./modules/cloudwatch"
+  log_group_name    = "/ecs/webapp-${local.env_suffix}"
   retention_in_days = 7
   tags              = local.common_tags
 }
@@ -53,7 +54,7 @@ module "ecs" {
   app_secret_arn           = var.app_secret_arn
   secret_enabled           = local.has_secret_arn
   execution_role_arn       = module.iam.execution_role_arn
-  log_group_name           = aws_cloudwatch_log_group.ecs_log_group.name
+  log_group_name           = module.cloudwatch.log_group_name
   private_subnet_ids       = module.networking.private_subnets
   task_security_group_id   = module.networking.task_security_group_id
   target_group_arn         = module.edge.target_group_arn
