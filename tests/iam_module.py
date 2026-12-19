@@ -189,6 +189,12 @@ def migration(old, new, old_env, env):
                     old_url = b"aws_ecr_repository.app_repo.repository_url"
                     require(expected_bytes.count(old_url) == 1, "unexpected delivery URL reference count")
                     expected_bytes = expected_bytes.replace(old_url, b"module.ecr.repository_url", 1)
+                if name == "versions.tf":
+                    # Phase 7.2 raised the root CLI minimum for native S3 locking.
+                    old_cli = b'required_version = ">= 1.6.0"'
+                    new_cli = b'required_version = ">= 1.10.0"'
+                    require(expected_bytes.count(old_cli) == 1, "unexpected historical CLI constraint")
+                    expected_bytes = expected_bytes.replace(old_cli, new_cli, 1)
                 require(expected_bytes == (new / f.relative_to(old)).read_bytes(), "protected file " + name)
     return dict(addresses={k: MOVES.get(k, k) for k in sorted(before)}, edges=len(edges),
                 vertices=len(current), controls=tests)
