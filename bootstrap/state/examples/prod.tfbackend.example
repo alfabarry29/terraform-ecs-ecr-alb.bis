@@ -1,0 +1,12 @@
+# Inert template for the default workspace. Replace all placeholders after review.
+bucket = "REPLACE_PRODUCTION_BUCKET"
+region = "us-east-1"
+key = "terraform-project-4/prod/terraform.tfstate"
+workspace_key_prefix = "terraform-project-4/prod/workspaces"
+allowed_account_ids = ["REPLACE_OWNER"]
+encrypt = true
+use_lockfile = true
+assume_role = {
+  role_arn = "REPLACE_PROD_ROLE_ARN"
+}
+kms_key_id = "REPLACE_PRODUCTION_KEY_ARN"
