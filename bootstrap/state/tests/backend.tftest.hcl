@@ -1,9 +1,10 @@
 mock_provider "aws" {}
 variables {
-  owner          = "123456789012"
-  buckets        = { production = "saliou-tfstate-prod-example", nonproduction = "saliou-tfstate-training-example" }
-  production_key = "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"
-  roles          = { for e in ["dev", "test", "staging", "prod"] : e => "arn:aws:iam::123456789012:role/example-${e}" }
+  enable_production = true
+  owner             = "123456789012"
+  buckets           = { production = "saliou-tfstate-prod-example", nonproduction = "saliou-tfstate-training-example" }
+  production_key    = "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"
+  roles             = { for e in ["dev", "test", "staging", "prod"] : e => "arn:aws:iam::123456789012:role/example-${e}" }
 }
 run "private_versioned" {
   command = plan
