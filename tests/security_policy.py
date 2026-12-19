@@ -600,6 +600,19 @@ def sandbox(root):
     base = root / "base"
     (base / "tests").mkdir(parents=True)
     for src in [*ROOT.glob("*.tf"), *ROOT.glob("*.tf.json"), ROOT / ".terraform.lock.hcl"]:
+        # Offline graph checks use local state. Never skip unrelated configuration.
+        if src.name == "backend.tf":
+            expected_backend = (
+                b'terraform {\n'
+                b'  backend "s3" {\n'
+                b'    encrypt      = true\n'
+                b'    use_lockfile = true\n'
+                b'  }\n'
+                b'}\n'
+            )
+            if src.read_bytes() != expected_backend:
+                raise ValueError("Unexpected backend.tf in offline graph fixture")
+            continue
         shutil.copy2(src, base)
     for name in ("frontend", "scripts", "modules"):
         shutil.copytree(ROOT / name, base / name)
