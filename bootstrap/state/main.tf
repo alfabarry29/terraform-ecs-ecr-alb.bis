@@ -1,5 +1,5 @@
 locals {
-  stores = tomap(var.buckets)
+  stores = merge(tomap(var.buckets), local.backup_store)
   envs   = merge({ dev = "nonproduction", test = "nonproduction", staging = "nonproduction" }, var.enable_production ? { prod = "production" } : {})
   keys   = { for env, group in local.envs : env => "terraform-project-4/${env}/terraform.tfstate" }
   arns   = { for group, name in local.stores : group => "arn:aws:s3:::${name}" }
