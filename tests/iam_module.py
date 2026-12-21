@@ -105,6 +105,16 @@ def baseline(repo, folder, env):
     require(git("rev-parse", BASE + "^{tree}").decode().strip() == TREE, "baseline tree")
     with tarfile.open(fileobj=io.BytesIO(git("archive", BASE))) as archive:
         archive.extractall(folder, filter="data")
+    # Use the same two-platform checksums in the temporary historical fixture.
+    lock = folder / ".terraform.lock.hcl"
+    require(hashlib.sha256(lock.read_bytes()).hexdigest() ==
+            "fc33c42f71187fb5a8089bdb614413448af12f30f3cf4dab5e396d3e2107e78b",
+            "historical provider lock")
+    qualified = (sp.ROOT / lock.name).read_bytes()
+    require(hashlib.sha256(qualified).hexdigest() ==
+            "fd8343a7123841ce108603e12245a4c522c54226f82046cc068affcd96f8c1fa",
+            "reviewed darwin_arm64 and linux_amd64 provider lock")
+    lock.write_bytes(qualified)
     sp.execute(folder, env, "init", "-backend=false", "-input=false", "-lockfile=readonly",
                "-plugin-dir=" + str(sp.ROOT / ".terraform/providers"))
 

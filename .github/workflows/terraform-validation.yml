@@ -1,0 +1,59 @@
+name: Terraform validation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      CHECKPOINT_DISABLE: "1"
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4.0.0
+        with:
+          terraform_version: "1.13.4"
+          terraform_wrapper: false
+      - name: Format, validate and run mocked tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive
+          validate() {
+            terraform -chdir="$1" init -backend=false -input=false -lockfile=readonly -no-color
+            terraform -chdir="$1" validate -no-color
+          }
+          mock_suite() {
+            terraform -chdir="$1" test -no-color | tee "$RUNNER_TEMP/terraform-summary.log"
+            grep -Fq "Success! $2 passed, 0 failed." "$RUNNER_TEMP/terraform-summary.log"
+          }
+          validate .
+          validate bootstrap/state
+          mock_suite bootstrap/state 26
+          for module in cloudwatch ecr ecs; do
+            dest=$(mktemp -d "$RUNNER_TEMP/child.XXXXXXXX")
+            cp -R "modules/$module/." "$dest/"
+            sed -n '/^provider "registry\.terraform\.io\/hashicorp\/aws" {$/,/^}$/p' .terraform.lock.hcl > "$dest/.terraform.lock.hcl"
+            test -s "$dest/.terraform.lock.hcl"
+            validate "$dest"
+            case "$module" in
+              cloudwatch) mock_suite "$dest" 8 ;;
+              ecr) mock_suite "$dest" 4 ;;
+              ecs) mock_suite "$dest" 20 ;;
+            esac
+          done
+          python3 -B -m unittest discover -s tests -p test_release.py -v
