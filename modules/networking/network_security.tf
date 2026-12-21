@@ -63,6 +63,7 @@ resource "aws_security_group" "endpoint" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "http" {
+  description       = "Public HTTP to the ALB for redirect or training"
   security_group_id = aws_security_group.alb_sg.id
   ip_protocol       = "tcp"
   from_port         = 80
@@ -71,6 +72,7 @@ resource "aws_vpc_security_group_ingress_rule" "http" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "backend" {
+  description                  = "HTTP from the ALB to application tasks"
   security_group_id            = aws_security_group.alb_sg.id
   ip_protocol                  = "tcp"
   from_port                    = 80
@@ -88,6 +90,7 @@ resource "aws_vpc_security_group_ingress_rule" "allow_alb_to_tasks" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "endpoint" {
+  description                  = "HTTPS from application tasks to interface endpoints"
   count                        = local.endpoints ? 1 : 0
   security_group_id            = aws_security_group.endpoint[0].id
   ip_protocol                  = "tcp"
@@ -97,6 +100,7 @@ resource "aws_vpc_security_group_ingress_rule" "endpoint" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "https" {
+  description                  = "Task HTTPS to interface endpoints or configured external destinations"
   security_group_id            = aws_security_group.app_task_sg.id
   ip_protocol                  = "tcp"
   from_port                    = 443
@@ -106,6 +110,7 @@ resource "aws_vpc_security_group_egress_rule" "https" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "s3" {
+  description       = "Task HTTPS to S3 via the gateway endpoint"
   count             = local.endpoints ? 1 : 0
   security_group_id = aws_security_group.app_task_sg.id
   ip_protocol       = "tcp"
@@ -115,6 +120,7 @@ resource "aws_vpc_security_group_egress_rule" "s3" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "https" {
+  description       = "Public HTTPS to the ALB"
   count             = local.https ? 1 : 0
   security_group_id = aws_security_group.alb_sg.id
   ip_protocol       = "tcp"
