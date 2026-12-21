@@ -43,7 +43,7 @@ if cmd == "aws":
     if args[1] == "describe-repositories":
         emit({"repositories":[{"repositoryUri": repository, "registryId": account,
             "imageTagMutability": "MUTABLE" if fault == "mutable" else "IMMUTABLE",
-            "encryptionConfiguration":{"encryptionType":"AES256"},
+            "encryptionConfiguration":json.loads(os.environ.get("MOCK_ENCRYPTION", '{"encryptionType":"AES256"}')),
             "imageScanningConfiguration":{"scanOnPush":fault != "scan"}}]})
     if args[1] == "get-login-password":
         if fault == "auth":
@@ -380,6 +380,40 @@ class ReleaseTests(unittest.TestCase):
         self.call(self.publish, "mismatch", False)
         self.assertNotIn("verify", self.trace("digest-mismatch", start))
         self.assertEqual(self.events().count("published"), 1)
+
+    def test_exact_ecr_key(self):
+        key = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+        flag = ["--expected-ecr-kms-key-arn", key]
+        self.env["MOCK_ENCRYPTION"] = json.dumps(dict(encryptionType="KMS", kmsKey=key))
+        for args in (self.publish, self.verify):
+            self.assertEqual(self.call(args + flag)["image"], REPO+"@"+DIGEST)
+        self.assertEqual(self.events().count("published"), 1)
+
+    def test_ecr_encryption_mismatch(self):
+        key = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+        for mode, actual, expected in [
+            ("KMS", key, None), ("AES256", None, key), ("KMS", None, key),
+            ("KMS", key[:-1]+"3", key), ("AES256", key, None), ("UNKNOWN", key, key),
+        ]:
+            with self.subTest(mode=mode, actual=actual, expected=expected):
+                self.env["MOCK_ENCRYPTION"] = json.dumps(dict(encryptionType=mode, kmsKey=actual))
+                flag = [] if expected is None else ["--expected-ecr-kms-key-arn", expected]
+                for args in (self.publish, self.verify):
+                    start = len(self.events())
+                    self.call(args + flag, ok=False)
+                    self.assertEqual(self.events()[start:], ["get-caller-identity", "describe-repositories"])
+
+    def test_ecr_key_scope(self):
+        key = "arn:aws:kms:us-east-1:123456789012:key/22222222-2222-2222-2222-222222222222"
+        for value in ("", key[:-1], key.replace("us-east-1", "us-west-2"),
+                      key.replace("123456789012", "000000000000"), key.split("key/")[0]+"alias/aws/ecr"):
+            self.call(self.publish + ["--expected-ecr-kms-key-arn", value], ok=False)
+        dev = REPO.replace("webapp-test", "webapp-dev")
+        self.env["REPO"] = dev
+        self.env["MOCK_ENCRYPTION"] = json.dumps(dict(encryptionType="KMS", kmsKey=key))
+        for args in (self.publish, self.verify):
+            self.call([s.replace(REPO, dev) for s in args] + ["--expected-ecr-kms-key-arn", key], ok=False)
+        self.assertEqual(self.events(), [])
 
     def test_concurrent_publish(self):
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
