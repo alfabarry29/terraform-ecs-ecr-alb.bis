@@ -143,7 +143,13 @@ class Registry:
         require(isinstance(response, dict), "Expected an AWS response object")
         return response
 
-    def check_repository(self):
+    def check_repository(self, expected_key=None):
+        if expected_key is not None:
+            prefix = f"arn:aws:kms:{self.region}:{self.account}:key/"
+            require(self.name != "webapp-dev" and expected_key.startswith(prefix)
+                    and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|mrk-[0-9a-f]{32}",
+                                     expected_key[len(prefix):]),
+                    "Expected a workload KMS key ARN for a non-dev repository")
         caller = self.aws("sts", "get-caller-identity")
         require(caller["Account"] == self.account, "Unexpected AWS account")
         repos = self.aws("ecr", "describe-repositories", "--registry-id", self.account,
@@ -151,11 +157,15 @@ class Registry:
         require(isinstance(repos, list) and len(repos) == 1 and isinstance(repos[0], dict),
                 "Expected exactly one ECR repository")
         repo = repos[0]
+        encryption = repo.get("encryptionConfiguration")
+        require(isinstance(encryption, dict)
+                and encryption.get("encryptionType") == ("AES256" if expected_key is None else "KMS")
+                and encryption.get("kmsKey") == expected_key,
+                "Unexpected ECR encryption or KMS key")
         require(repo["repositoryUri"] == self.url and repo["registryId"] == self.account
                 and repo["imageTagMutability"] == "IMMUTABLE"
-                and repo["encryptionConfiguration"]["encryptionType"] == "AES256"
                 and repo["imageScanningConfiguration"]["scanOnPush"] is True,
-                "Unexpected ECR identity, immutability, encryption or scan configuration")
+                "Unexpected ECR identity, immutability or scan configuration")
 
     def lookup(self, tag):
         response = self.aws("ecr", "describe-images", "--registry-id", self.account,
@@ -218,11 +228,14 @@ def main():
     parser.add_argument("mode", choices=["identity", "local", "publish", "verify"])
     parser.add_argument("--platform", required=True, choices=PLATFORMS)
     parser.add_argument("--repository")
+    parser.add_argument("--expected-ecr-kms-key-arn", help="Exact expected ECR key ARN. Omit for AES256.")
     parser.add_argument("--tag")
     parser.add_argument("--digest")
     parser.add_argument("--authorize", help="Exact repository:tag approved for publication")
     parser.add_argument("--previous", help="Previous repository@sha256 digest")
     opts = parser.parse_args()
+    require(opts.expected_ecr_kms_key_arn is None or opts.mode in ("publish", "verify"),
+            "ECR encryption applies only to publish and verify")
     publishing = opts.mode == "publish"
     verifying = opts.mode == "verify"
     registry = Registry(opts.repository) if publishing or verifying else None
@@ -259,7 +272,7 @@ def main():
             build(["docker"], context, record, arguments, "frontend:" + tag, False)
             record["validation_status"] = "local-platform-checked"
         if registry:
-            registry.check_repository()
+            registry.check_repository(opts.expected_ecr_kms_key_arn)
             digest = registry.lookup(tag)
             if verifying:
                 require(digest == opts.digest, "Missing image or unexpected digest")
