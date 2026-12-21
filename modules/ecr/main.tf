@@ -12,7 +12,8 @@ resource "aws_ecr_repository" "app_repo" {
   }
 
   encryption_configuration {
-    encryption_type = "AES256"
+    encryption_type = var.kms_key_arn == null ? "AES256" : "KMS"
+    kms_key         = var.kms_key_arn
   }
 
   tags = var.tags

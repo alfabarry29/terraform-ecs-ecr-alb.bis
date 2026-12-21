@@ -52,7 +52,7 @@ jobs:
             validate "$dest"
             case "$module" in
               cloudwatch) mock_suite "$dest" 8 ;;
-              ecr) mock_suite "$dest" 4 ;;
+              ecr) mock_suite "$dest" 9 ;;
               ecs) mock_suite "$dest" 20 ;;
             esac
           done
