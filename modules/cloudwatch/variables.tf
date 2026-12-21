@@ -25,3 +25,14 @@ variable "tags" {
   type        = map(string)
   nullable    = false
 }
+
+variable "kms_key_arn" {
+  description = "Existing symmetric KMS key ARN for log encryption, or null for service encryption."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.kms_key_arn == null ? true : can(regex("^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|mrk-[0-9a-f]{32})$", var.kms_key_arn))
+    error_message = "Use a full KMS key ARN. Aliases, blank values and bare key IDs are invalid."
+  }
+}

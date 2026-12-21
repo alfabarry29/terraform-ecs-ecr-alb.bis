@@ -20,6 +20,7 @@ module "ecr" {
 module "cloudwatch" {
   source            = "./modules/cloudwatch"
   log_group_name    = "/ecs/webapp-${local.env_suffix}"
+  kms_key_arn       = var.cloudwatch_kms_key_arn
   retention_in_days = 7
   tags              = local.common_tags
 }
