@@ -64,14 +64,25 @@ jobs:
             ];
             for (const [service, command, operation] of cases) {
               const p = spawn('aws', [service,command,'--region','us-east-1','--no-paginate','--output','json'], {
-                env:sessionEnv, stdio:['ignore','ignore','pipe'], encoding:'utf8', timeout:12000
+                env:{...sessionEnv, AWS_CLI_ERROR_FORMAT:'legacy', AWS_CLI_AUTO_PROMPT:'off'}, stdio:['ignore','ignore','pipe'], encoding:'utf8', timeout:12000
               });
               check(p.status !== 0, operation + ' unexpectedly allowed');
               const err = (p.stderr || '').trim();
-              const denial = /^An error occurred \((AccessDenied|AccessDeniedException|UnauthorizedOperation)\) when calling the ([A-Za-z]+) operation(?: \(reached max retries: [0-9]+\))?:/.exec(err);
-              check(!p.error && !p.signal && p.status === 254 && denial && denial[2] === operation &&
+              const denial = /^(?:aws: \[ERROR\]:[ \t]+)?An error occurred \((AccessDenied|AccessDeniedException|UnauthorizedOperation)\) when calling the ([A-Za-z]+) operation(?: \(reached max retries: [0-9]+\))?:/.exec(err);
+              const valid = !p.error && !p.signal && p.status === 254 && denial && denial[2] === operation &&
                 (denial[1] !== 'UnauthorizedOperation' || service === 'ec2') &&
-                (err.match(/An error occurred/g) || []).length === 1, operation + ' inconclusive');
+                (err.match(/An error occurred/g) || []).length === 1;
+              if (!valid) {
+                const category = p.error || p.signal ? 'process' :
+                  /ExpiredToken|InvalidClientTokenId|SignatureDoesNotMatch/.test(err) ? 'credentials' :
+                  /Throttl|RequestLimitExceeded/.test(err) ? 'throttled' :
+                  /Could not connect|SSL validation|timed out/.test(err) ? 'transport' :
+                  /Invalid choice|Unknown options|usage: aws/.test(err) ? 'arguments' :
+                  denial && denial[2] !== operation ? 'operation-mismatch' :
+                  denial ? 'exit-or-ambiguity' : 'unrecognized';
+                console.log('DIAGNOSTIC', operation, category, 'exit', p.status);
+                check(false, operation + ' inconclusive');
+              }
               console.log('DENIED', operation, denial[1]);
             }
             console.log('PASS — six expected AWS read denials verified');
