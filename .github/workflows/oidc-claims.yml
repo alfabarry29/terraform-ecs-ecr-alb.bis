@@ -85,18 +85,41 @@ jobs:
               AWS_CONFIG_FILE:'/dev/null', AWS_SHARED_CREDENTIALS_FILE:'/dev/null',
               AWS_EC2_METADATA_DISABLED:'true', AWS_MAX_ATTEMPTS:'1', AWS_PAGER:''};
             function sts(label, args, input, extra = {}) {
-              const p = require('node:child_process').spawnSync('bash', args, {
+              const p = require('node:child_process').spawnSync(args[0], args.slice(1), {
                 input, env:{...clean,...extra}, encoding:'utf8', timeout:30000
               });
               if (p.status !== 0) {
-                const code = /\((AccessDenied|InvalidIdentityToken|ExpiredToken|IDPRejectedClaim|ValidationError)\)/.exec(p.stderr || '');
-                check(false, label + (code ? ' ' + code[1] : ' CLI error'));
+                const err = p.stderr || '';
+                const code = /\((AccessDenied|AccessDeniedException|InvalidIdentityToken|ExpiredToken|IDPRejectedClaim|IDPCommunicationError|ValidationError|ParamValidation|RegionDisabled|InvalidClientTokenId|SignatureDoesNotMatch)\)/.exec(err);
+                const categories = [
+                  [/parameter validation|invalid length/i, 'parameter validation'],
+                  [/invalid json|error parsing parameter|unable to load paramfile/i, 'request input'],
+                  [/could not connect|endpoint url|SSL validation|timed out/i, 'endpoint or TLS'],
+                  [/cannot open|permission denied|no such file/i, 'file access'],
+                  [/unknown options|usage: aws/i, 'CLI arguments'],
+                  [/memfd_create/i, 'memory file']
+                ];
+                const reason = code?.[1] || categories.find(([pattern]) => pattern.test(err))?.[1] ||
+                  (p.error?.code === 'ETIMEDOUT' ? 'timeout' : 'unclassified');
+                check(false, label + ' ' + reason + ' exit ' + p.status);
               }
               return JSON.parse(p.stdout);
             }
+            // Give the CLI a seekable, anonymous Linux file. No JWT in argv or workspace.
+            const bridge = [
+              'import os, sys',
+              'fd = os.memfd_create("sts-input")',
+              'with os.fdopen(fd, "wb", closefd=False) as f:',
+              '    f.write(sys.stdin.buffer.read())',
+              'os.lseek(fd, 0, os.SEEK_SET)',
+              'os.dup2(fd, 0)',
+              'os.close(fd)',
+              'os.execvp("aws", ["aws", *sys.argv[1:]])'
+            ].join('\n');
             const start = Date.now();
-            const result = sts('federation', ['-c',
-              'set -o pipefail; cat | aws sts assume-role-with-web-identity --no-sign-request --cli-input-json file:///dev/stdin --output json'],
+            const result = sts('federation', ['python3','-I','-c',bridge,
+              'sts','assume-role-with-web-identity','--no-sign-request',
+              '--cli-input-json','file:///proc/self/fd/0','--output','json'],
               JSON.stringify({RoleArn:'arn:aws:iam::' + account + ':role/' + role,
                 RoleSessionName:session, DurationSeconds:900, WebIdentityToken:value}));
             check(result.AssumedRoleUser.Arn === arn && result.Audience === expected.aud &&
@@ -105,7 +128,7 @@ jobs:
             const expiry = Date.parse(c.Expiration);
             check(expiry >= start + 840000 && expiry <= Date.now() + 960000 &&
               [c.AccessKeyId,c.SecretAccessKey,c.SessionToken].every(x => typeof x === 'string' && x.length > 0), 'temporary session');
-            const caller = sts('caller', ['-c','aws sts get-caller-identity --output json'], '', {
+            const caller = sts('caller', ['aws','sts','get-caller-identity','--output','json'], '', {
               AWS_ACCESS_KEY_ID:c.AccessKeyId, AWS_SECRET_ACCESS_KEY:c.SecretAccessKey, AWS_SESSION_TOKEN:c.SessionToken
             });
             check(caller.Account === account && caller.Arn === arn &&
