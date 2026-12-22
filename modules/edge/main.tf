@@ -1,7 +1,7 @@
 resource "aws_lb" "app_alb" {
   name                       = "alb-${var.name_suffix}"
   internal                   = false
-  drop_invalid_header_fields = true
+  drop_invalid_header_fields = false
   load_balancer_type         = "application"
   security_groups            = [var.alb_security_group_id]
   subnets                    = var.public_subnet_ids
