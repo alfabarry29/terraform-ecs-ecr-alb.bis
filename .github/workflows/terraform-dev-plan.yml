@@ -1,0 +1,10 @@
+name: Terraform dev plan
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  identity-only:
+    if: github.repository == 'alfabarry29/terraform-ecs-ecr-alb.bis' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '159599501'
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/terraform-dev-plan-job.yml
