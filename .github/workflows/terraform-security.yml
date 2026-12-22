@@ -1,0 +1,30 @@
+name: Terraform security baseline
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify Trivy archive and compare Terraform scenarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=$(mktemp -d "$RUNNER_TEMP/trivy.XXXXXXXX")
+          curl --fail --silent --show-error --location --proto '=https' --retry 2 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz \
+            -o "$bin/trivy.tar.gz"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $bin/trivy.tar.gz" | sha256sum --check -
+          tar -xzf "$bin/trivy.tar.gz" -C "$bin" trivy
+          PATH="$bin:$PATH" python3 -IBu ci/trivy_gate.py
