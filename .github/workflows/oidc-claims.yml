@@ -1,0 +1,71 @@
+name: Verify GitHub OIDC claims
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify-claims:
+    if: github.repository == 'alfabarry29/terraform-ecs-ecr-alb.bis' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify signature and exact main identity in memory
+        shell: bash
+        run: |
+          node - <<'NODE'
+          const crypto = require('node:crypto');
+          const env = process.env;
+          const issuer = 'https://token.actions.githubusercontent.com';
+          const repo = 'alfabarry29/terraform-ecs-ecr-alb.bis';
+          const expected = {
+            iss: issuer, aud: 'sts.amazonaws.com',
+            sub: 'repo:alfabarry29@159599501/terraform-ecs-ecr-alb.bis@1323151297:ref:refs/heads/main',
+            repository: repo, repository_id: '1323151297', repository_owner_id: '159599501',
+            ref: 'refs/heads/main', event_name: 'workflow_dispatch',
+            workflow_ref: repo + '/.github/workflows/oidc-claims.yml@refs/heads/main',
+            sha: env.GITHUB_SHA, run_id: env.GITHUB_RUN_ID
+          };
+          function check(ok, field) {
+            if (!ok) {
+              console.error('HOLD — failed check: ' + field);
+              throw Error();
+            }
+          }
+          async function get(url, headers = {}) {
+            const response = await fetch(url, {headers, redirect:'error', signal:AbortSignal.timeout(15000)});
+            check(response.ok, 'HTTPS response');
+            return response.json();
+          }
+          async function main() {
+            const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            check(url.protocol === 'https:' && url.hostname.endsWith('.actions.githubusercontent.com'), 'runner endpoint');
+            url.searchParams.set('audience', expected.aud);
+            const discovery = await get(issuer + '/.well-known/openid-configuration');
+            const keys = new URL(discovery.jwks_uri);
+            check(discovery.issuer === issuer && keys.origin === issuer, 'discovery');
+            const jwks = await get(keys);
+            const {value} = await get(url, {Authorization:'Bearer ' + env.ACTIONS_ID_TOKEN_REQUEST_TOKEN});
+            const parts = value.split('.');
+            check(parts.length === 3, 'JWT structure');
+            const decode = x => JSON.parse(Buffer.from(x, 'base64url').toString());
+            const header = decode(parts[0]);
+            const matches = jwks.keys.filter(k => k.kid === header.kid && k.kty === 'RSA');
+            check(header.alg === 'RS256' && header.kid && matches.length === 1, 'signing key');
+            const key = crypto.createPublicKey({key:matches[0], format:'jwk'});
+            check(crypto.verify('RSA-SHA256', Buffer.from(parts.slice(0,2).join('.')), key,
+              Buffer.from(parts[2], 'base64url')), 'signature');
+            const claims = decode(parts[1]);
+            const now = Math.floor(Date.now()/1000);
+            check([claims.iat,claims.nbf,claims.exp].every(Number.isInteger) &&
+              claims.iat <= now + 30 && claims.nbf <= now + 30 && claims.exp > now, 'time window');
+            for (const [field,want] of Object.entries(expected)) {
+              check(want && claims[field] === want, field);
+            }
+            console.log('PASS — signed GitHub OIDC claims verified');
+            for (const field of ['iss','aud','sub','workflow_ref','sha']) console.log(field, expected[field]);
+          }
+          main().catch(() => { console.error('Verification stopped. Details withheld.'); process.exitCode = 1; });
+          NODE
