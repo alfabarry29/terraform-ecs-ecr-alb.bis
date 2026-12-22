@@ -168,13 +168,46 @@ def migration(old, new, old_env, env):
     prior = {(RENAMES.get(a, a), RENAMES.get(b, b)) for a, b in paths(original, edges)}
     approved = {(MOVES[lb], "module.networking.aws_vpc_security_group_ingress_rule.https")
                 for lb in ("aws_lb.app_alb", "aws_lb_listener.https")}
-    require(paths(current, actual) == prior | approved and not prior & approved, "dependency drift")
+    # CloudWatch and ECR key validation bind to the workload account.
+    # The publication helper also consumes the validated ECR key.
+    identity_paths = {
+        ("module.cloudwatch.aws_cloudwatch_log_group.ecs_log_group", "data.aws_caller_identity.current"),
+        ("module.ecr.aws_ecr_repository.app_repo", "data.aws_caller_identity.current"),
+        ("null_resource.frontend_image", "data.aws_caller_identity.current"),
+    }
+    approved |= identity_paths
+
+    def verify_paths(observed):
+        require(observed == prior | approved and not prior & approved, "dependency drift")
+
+    observed = paths(current, actual)
+    verify_paths(observed)
+    for pair in sorted(identity_paths):
+        tests.append(rejected(lambda: verify_paths(observed - {pair}), AssertionError, "dependency drift"))
+    unexpected = ("null_resource.frontend_image", "data.aws_caller_identity.unreviewed")
+    tests.append(rejected(lambda: verify_paths(observed | {unexpected}), AssertionError, "dependency drift"))
     for filename in ("network.tf", "network_existing.tf", "network_security.tf", "review.tf"):
         expected = (old / filename).read_text()
         if filename == "review.tf":
             expected = expected.removeprefix((new / filename).read_text()).lstrip("\n")
             expected = expected.replace("module.review_context.", "var.review_context.")
         expected = expected.replace("data.aws_caller_identity.current.account_id", "var.account_id")
+        if filename == "network_security.tf":
+            # PR 19 added only these descriptions. Compare the entire resulting file.
+            descriptions = {
+                ("ingress", "http"): "Public HTTP to the ALB for redirect or training",
+                ("egress", "backend"): "HTTP from the ALB to application tasks",
+                ("ingress", "endpoint"): "HTTPS from application tasks to interface endpoints",
+                ("egress", "https"): "Task HTTPS to interface endpoints or configured external destinations",
+                ("egress", "s3"): "Task HTTPS to S3 via the gateway endpoint",
+                ("ingress", "https"): "Public HTTPS to the ALB",
+            }
+            for (direction, rule_name), note in descriptions.items():
+                anchor = f'resource "aws_vpc_security_group_{direction}_rule" "{rule_name}" {{\n'
+                require(expected.count(anchor) == 1, "missing or duplicate network rule")
+                column = expected.split(anchor, 1)[1].splitlines()[0].index("=")
+                line = "  description".ljust(column) + f'= "{note}"\n'
+                expected = expected.replace(anchor, anchor + line, 1)
         require(expected == (new / "modules/networking" / filename).read_text(), "network drift " + filename)
     for attachment, policy in ((ATTACH, POLICY), (GRANT, SECRET)):
         require((MOVES[attachment], MOVES[ROLE]) in actual and (MOVES[attachment], MOVES[policy]) in actual
@@ -199,6 +232,23 @@ def migration(old, new, old_env, env):
                     old_url = b"aws_ecr_repository.app_repo.repository_url"
                     require(expected_bytes.count(old_url) == 1, "unexpected delivery URL reference count")
                     expected_bytes = expected_bytes.replace(old_url, b"module.ecr.repository_url", 1)
+                # Pin both sides of the reviewed release and ECR key wiring changes.
+                reviewed = {
+                    "scripts/release.py": (
+                        "cd9e1097e1e23d418bdaac7e1782520954f312825c510e06ff02af6bcd1d92dd",
+                        "0e97366bffc5837a7c273fdd510c35c7742af1f8769e3a14419bcb762241ac36",
+                    ),
+                    "delivery.tf": (
+                        "30edbd31a5cee30f594bd31ce316408569dcf57376b5071c1a518b31a44c72c0",
+                        "68011f1fc85ffd7a519626929d2f482c12f126e8923353058b0f1a88c826b8d5",
+                    ),
+                }
+                relative = f.relative_to(old)
+                if relative.as_posix() in reviewed:
+                    prior_hash, current_hash = reviewed[relative.as_posix()]
+                    require(hashlib.sha256(expected_bytes).hexdigest() == prior_hash, "historical " + str(relative))
+                    require(hashlib.sha256((new / relative).read_bytes()).hexdigest() == current_hash, "protected " + str(relative))
+                    continue
                 if name == "versions.tf":
                     # Phase 7.2 raised the root CLI minimum for native S3 locking.
                     old_cli = b'required_version = ">= 1.6.0"'

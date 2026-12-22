@@ -9,6 +9,7 @@
 module "ecr" {
   source          = "./modules/ecr"
   repository_name = local.repository_name
+  kms_key_arn     = var.ecr_kms_key_arn
   tags = merge(local.common_tags, {
     Name = "ecr-webapp-${local.env_suffix}"
   })

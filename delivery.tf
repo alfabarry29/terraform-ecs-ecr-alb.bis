@@ -23,12 +23,12 @@ locals {
 
 # Retain the existing resource address. No credentials or write operation by default.
 resource "null_resource" "frontend_image" {
-  triggers = {
+  triggers = merge({
     platform   = local.docker_platform
     repository = local.repository_url
     tag        = local.release_tag
     publish    = tostring(local.publish)
-  }
+  }, var.ecr_kms_key_arn == null ? {} : { ecr_key = var.ecr_kms_key_arn })
 
   lifecycle {
     precondition {
@@ -46,8 +46,9 @@ resource "null_resource" "frontend_image" {
   }
 
   provisioner "local-exec" {
-    command = local.publish ? "bash scripts/build-and-push.sh publish --platform \"$PLATFORM\" --repository \"$REPOSITORY\" --tag \"$TAG\" --authorize \"$APPROVAL\"" : "true"
+    command = local.publish ? "bash scripts/build-and-push.sh publish --platform \"$PLATFORM\" --repository \"$REPOSITORY\" --tag \"$TAG\" --authorize \"$APPROVAL\" $${ECR_KEY:+--expected-ecr-kms-key-arn \"$ECR_KEY\"}" : "true"
     environment = {
+      ECR_KEY    = var.ecr_kms_key_arn == null ? "" : var.ecr_kms_key_arn
       PLATFORM   = self.triggers.platform
       REPOSITORY = self.triggers.repository
       TAG        = self.triggers.tag
@@ -75,12 +76,12 @@ data "aws_ecr_image" "published" {
 
 # Bind verification to the exact manifest ECS will consume, including on rollback.
 resource "null_resource" "verified_frontend" {
-  triggers = {
+  triggers = merge({
     repository = local.repository_url
     tag        = local.release_tag
     platform   = local.docker_platform
     digest     = local.release_digest
-  }
+  }, var.ecr_kms_key_arn == null ? {} : { ecr_key = var.ecr_kms_key_arn })
 
   depends_on = [null_resource.frontend_image]
 
@@ -94,8 +95,9 @@ resource "null_resource" "verified_frontend" {
   }
 
   provisioner "local-exec" {
-    command = "bash scripts/build-and-push.sh verify --platform \"$PLATFORM\" --repository \"$REPOSITORY\" --tag \"$TAG\" --digest \"$DIGEST\""
+    command = "bash scripts/build-and-push.sh verify --platform \"$PLATFORM\" --repository \"$REPOSITORY\" --tag \"$TAG\" --digest \"$DIGEST\" $${ECR_KEY:+--expected-ecr-kms-key-arn \"$ECR_KEY\"}"
     environment = {
+      ECR_KEY    = var.ecr_kms_key_arn == null ? "" : var.ecr_kms_key_arn
       PLATFORM   = self.triggers.platform
       REPOSITORY = self.triggers.repository
       TAG        = self.triggers.tag
