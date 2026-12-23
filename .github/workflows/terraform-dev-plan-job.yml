@@ -38,6 +38,27 @@ jobs:
           echo '98aa516201e948306698efd9954ab4cc0d1227c2578ba56245898b5f679e590b  init.zip' | sha256sum -c -
           unzip -p init.zip terraform > tf-init
           chmod 700 tf-init
+      - name: Stage pinned AWS and null archives for isolated init
+        if: inputs.init_backend && inputs.probe_backend && inputs.probe_aws
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir init-mirror
+          curl -fsS --proto '=https' --max-time 30 "https://raw.githubusercontent.com/alfabarry29/terraform-ecs-ecr-alb.bis/$GITHUB_SHA/.terraform.lock.hcl" -o init.lock
+          echo 'fd8343a7123841ce108603e12245a4c522c54226f82046cc068affcd96f8c1fa  init.lock' | sha256sum -c -
+          for spec in aws:5.100.0 null:3.3.0; do
+            name=${spec%:*}
+            version=${spec#*:}
+            dest="init-mirror/registry.terraform.io/hashicorp/$name"
+            mkdir -p "$dest"
+            archive="terraform-provider-${name}_${version}_linux_amd64.zip"
+            curl -fsS --proto '=https' --max-time 80 "https://releases.hashicorp.com/terraform-provider-$name/$version/$archive" -o "$dest/$archive"
+            sum=$(sha256sum "$dest/$archive")
+            sed -n "/^provider \"registry[.]terraform[.]io\/hashicorp\/$name\" [{]$/,/^}/p" init.lock | grep -F "zh:${sum%% *}" >/dev/null
+            echo "Verified $name $version Linux package"
+          done
       - name: Verify signature and exact main identity in memory
         env:
           INIT_BACKEND: ${{ inputs.init_backend }}
@@ -248,13 +269,27 @@ jobs:
               try {
                 const config={bucket,key:state,region:'us-east-1',workspace_key_prefix:prefix+'workspaces',
                   allowed_account_ids:[account],encrypt:true,use_lockfile:true};
-                fs.writeFileSync(dir+'/main.tf.json',JSON.stringify({terraform:{backend:{s3:config}}}),{mode:0o600});
+                const required_providers={
+                  aws:{source:'hashicorp/aws',version:'= 5.100.0'},
+                  null:{source:'hashicorp/null',version:'= 3.3.0'}
+                };
+                const lock=fs.readFileSync(env.RUNNER_TEMP+'/init.lock');
+                const lockPath=dir+'/.terraform.lock.hcl';
+                check(crypto.createHash('sha256').update(lock).digest('hex')==='fd8343a7123841ce108603e12245a4c522c54226f82046cc068affcd96f8c1fa','provider lock digest');
+                fs.writeFileSync(lockPath,lock,{mode:0o400});
+                const mirror=JSON.stringify(env.RUNNER_TEMP+'/init-mirror');
+                fs.writeFileSync(dir+'/init.tfrc','provider_installation {\n  filesystem_mirror {\n    path = '+mirror+'\n  }\n}\n',{mode:0o600});
+                fs.writeFileSync(dir+'/main.tf.json',JSON.stringify({terraform:{required_providers,backend:{s3:config}}}),{mode:0o600});
                 const p=require('node:child_process').spawnSync(env.RUNNER_TEMP+'/tf-init',
                   ['init','-input=false','-no-color','-lockfile=readonly'],{
                     cwd:dir,stdio:['ignore','pipe','pipe'],encoding:'utf8',maxBuffer:2097152,timeout:60000,
-                    env:{...sessionEnv,HOME:dir,TMPDIR:dir,TF_IN_AUTOMATION:'true',CHECKPOINT_DISABLE:'1'}
+                    env:{...sessionEnv,HOME:dir,TMPDIR:dir,TF_CLI_CONFIG_FILE:dir+'/init.tfrc',TF_IN_AUTOMATION:'true',CHECKPOINT_DISABLE:'1'}
                   });
                 ok=p.status===0 && !p.error && !p.signal;
+                if (!fs.existsSync(lockPath) || !fs.readFileSync(lockPath).equals(lock)) {
+                  console.log('DIAGNOSTIC init lock-changed');
+                  ok=false;
+                }
                 if (!ok) {
                   const text=[p.stderr,p.stdout].join(' ').replace(/\s+/g,' ');
                   const rules=[
