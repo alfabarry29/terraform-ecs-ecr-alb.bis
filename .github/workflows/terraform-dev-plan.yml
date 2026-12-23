@@ -2,6 +2,9 @@ name: Terraform dev plan
 on:
   workflow_dispatch:
     inputs:
+      probe_backend:
+        type: boolean
+        default: false
       probe_aws:
         description: Verify planning role and scoped metadata reads
         type: boolean
@@ -14,6 +17,8 @@ jobs:
       id-token: write
     uses: ./.github/workflows/terraform-dev-plan-job.yml
     with:
+      probe_backend: ${{ inputs.probe_backend }}
       probe_aws: ${{ inputs.probe_aws }}
     secrets:
+      backend_metadata: ${{ inputs.probe_backend && secrets.SALIOU_DEV_BACKEND_METADATA || '' }}
       account_id: ${{ secrets.SALIOU_PROBE_ACCOUNT_ID }}

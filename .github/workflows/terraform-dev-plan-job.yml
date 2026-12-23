@@ -2,10 +2,15 @@ name: Verify dev plan identity
 on:
   workflow_call:
     inputs:
+      probe_backend:
+        type: boolean
+        default: false
       probe_aws:
         type: boolean
         default: false
     secrets:
+      backend_metadata:
+        required: false
       account_id:
         required: false
 
@@ -21,6 +26,8 @@ jobs:
     steps:
       - name: Verify signature and exact main identity in memory
         env:
+          PROBE_BACKEND: ${{ inputs.probe_backend }}
+          BACKEND_METADATA: ${{ inputs.probe_backend && secrets.backend_metadata || '' }}
           PROBE_AWS: ${{ inputs.probe_aws }}
           PROBE_ACCOUNT: ${{ inputs.probe_aws && secrets.account_id || '' }}
         shell: bash
@@ -109,6 +116,7 @@ jobs:
             }
             console.log('PASS — signed GitHub OIDC claims verified');
             for (const field of ['iss','aud','sub','workflow_ref','job_workflow_ref','actor_id','workflow','sha']) console.log(field, expected[field]);
+            check(env.PROBE_BACKEND !== 'true' || env.PROBE_AWS === 'true','enable probe_aws');
             if (env.PROBE_AWS !== 'true') return;
             check(claims.actor_id === '159599501' && claims.workflow === 'Terraform dev plan', 'probe operator or workflow');
             const account = env.PROBE_ACCOUNT;
@@ -182,6 +190,33 @@ jobs:
             check(Array.isArray(zones) && zones.length>0 && zones.every(z=>z.RegionName==='us-east-1'),'zones');
             console.log('PASS — three metadata reads verified');
             checkDenials(require('node:child_process').spawnSync,sessionEnv);
+            if (env.PROBE_BACKEND !== 'true') return;
+            const partsMeta=(env.BACKEND_METADATA || '').split('|');
+            const [bucket,digest]=partsMeta;
+            check(partsMeta.length===2 && /^saliou-tfstate-nonprod-[a-f0-9]{12}$/.test(bucket) &&
+              /^[a-f0-9]{64}$/.test(digest),'backend metadata configuration');
+            const prefix='terraform-project-4/dev/';
+            const state=prefix+'terraform.tfstate';
+            const dest=['--bucket',bucket,'--expected-bucket-owner',account];
+            function verifyVersion() {
+              const h=read('state HEAD','s3api','head-object',...dest,'--key',state);
+              check(typeof h.VersionId==='string' && h.VersionId.length>0 && h.VersionId!=='null' &&
+                h.ServerSideEncryption==='AES256' && h.ContentLength>0 && !h.DeleteMarker,'state metadata');
+              check(crypto.createHash('sha256').update(h.VersionId).digest('hex')===digest,'state version drift');
+            }
+            verifyVersion();
+            for (const path of [prefix,prefix+'workspaces/']) {
+              const page=read('dev listing','s3api','list-objects-v2',...dest,'--prefix',path,'--max-keys','1000');
+              const objects=page.Contents ?? [];
+              check(page.IsTruncated===false && page.Prefix===path && Array.isArray(objects) &&
+                objects.length===page.KeyCount && objects.every(o=>o.Key.startsWith(path)),'listing integrity');
+              if (path===prefix) {
+                check(objects.some(o=>o.Key===state),'state absent');
+                check(!objects.some(o=>o.Key===state+'.tflock'),'lock observed');
+              } else check(objects.length===0,'workspace contents');
+            }
+            verifyVersion();
+            console.log('PASS — dev backend metadata and both prefixes verified against operator baseline');
           }
           main().catch(() => { console.error('Verification stopped. Details withheld.'); process.exitCode = 1; });
           NODE
