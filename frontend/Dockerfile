@@ -1,4 +1,6 @@
-FROM httpd:2.4.63-alpine@sha256:cc34b8bdde6ee55ea52db9819baa13ea36e4c7447eb7595db9ea720d1831851e
+FROM httpd:2.4.72-alpine@sha256:5f1037c652aeef1cba075073b478cccb3427c3926acf939f838f3eba33425b34
+
+RUN apk --no-cache add busybox=1.38.0-r13 busybox-binsh=1.38.0-r13 ssl_client=1.38.0-r13
 
 COPY index.html /usr/local/apache2/htdocs/
 COPY assets/ /usr/local/apache2/htdocs/assets/
