@@ -2,6 +2,9 @@ name: Terraform dev plan
 on:
   workflow_dispatch:
     inputs:
+      init_backend:
+        type: boolean
+        default: false
       probe_backend:
         type: boolean
         default: false
@@ -17,6 +20,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/terraform-dev-plan-job.yml
     with:
+      init_backend: ${{ inputs.init_backend }}
       probe_backend: ${{ inputs.probe_backend }}
       probe_aws: ${{ inputs.probe_aws }}
     secrets:
