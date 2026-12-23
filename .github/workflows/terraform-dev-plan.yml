@@ -1,10 +1,19 @@
 name: Terraform dev plan
 on:
   workflow_dispatch:
+    inputs:
+      probe_aws:
+        description: Verify planning role and scoped metadata reads
+        type: boolean
+        default: false
 permissions: {}
 jobs:
-  identity-only:
+  identity-check:
     if: github.repository == 'alfabarry29/terraform-ecs-ecr-alb.bis' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '159599501'
     permissions:
       id-token: write
     uses: ./.github/workflows/terraform-dev-plan-job.yml
+    with:
+      probe_aws: ${{ inputs.probe_aws }}
+    secrets:
+      account_id: ${{ secrets.SALIOU_PROBE_ACCOUNT_ID }}
