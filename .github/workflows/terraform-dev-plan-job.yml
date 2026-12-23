@@ -251,10 +251,33 @@ jobs:
                 fs.writeFileSync(dir+'/main.tf.json',JSON.stringify({terraform:{backend:{s3:config}}}),{mode:0o600});
                 const p=require('node:child_process').spawnSync(env.RUNNER_TEMP+'/tf-init',
                   ['init','-input=false','-no-color','-lockfile=readonly'],{
-                    cwd:dir,stdio:'ignore',timeout:60000,
+                    cwd:dir,stdio:['ignore','pipe','pipe'],encoding:'utf8',maxBuffer:2097152,timeout:60000,
                     env:{...sessionEnv,HOME:dir,TMPDIR:dir,TF_IN_AUTOMATION:'true',CHECKPOINT_DISABLE:'1'}
                   });
                 ok=p.status===0 && !p.error && !p.signal;
+                if (!ok) {
+                  const text=[p.stderr,p.stdout].join(' ').replace(/\s+/g,' ');
+                  const rules=[
+                    [/Provider dependency changes detected|dependency lock file|locked provider/i,'provider-lock'],
+                    [/checksum|does not match any of the checksums/i,'checksum'],
+                    [/failed to query available provider|failed to install provider|registry.terraform.io/i,'provider-resolution'],
+                    [/ExpiredToken|InvalidClientTokenId|no valid credential|SignatureDoesNotMatch/i,'credentials'],
+                    [/timeout|deadline exceeded|no such host|TLS handshake/i,'network'],
+                    [/ListObjectsV2|ListObjects|list existing workspaces/i,'s3-list'],
+                    [/HeadObject/i,'s3-head'],
+                    [/GetObject/i,'s3-get'],
+                    [/PutObject|DeleteObject/i,'s3-write-request'],
+                    [/GetCallerIdentity|account ID|operation error STS/i,'identity'],
+                    [/AccessDenied|Forbidden|status code: 403/i,'access'],
+                    [/unsupported state|state snapshot|invalid state|state file format/i,'state-format'],
+                    [/unsupported argument|invalid backend|invalid configuration/i,'configuration']
+                  ];
+                  const category=p.error?.code==='ETIMEDOUT'?'timeout':
+                    p.error?.code==='ENOBUFS'?'output-limit':
+                    p.error?'process':p.signal?'signal':
+                    rules.find(([pattern])=>pattern.test(text))?.[1] || 'unclassified';
+                  console.log('DIAGNOSTIC init '+category);
+                }
               } finally {
                 fs.rmSync(dir,{recursive:true,force:true});
               }
